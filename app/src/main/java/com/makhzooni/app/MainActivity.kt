@@ -4,17 +4,17 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.CompositionLocalProvider
 
+import com.makhzooni.app.screens.HomeScreen
 import com.makhzooni.app.screens.ProductsScreen
 import com.makhzooni.app.screens.InventoryScreen
 import com.makhzooni.app.screens.InventoryDetailsScreen
@@ -44,18 +44,13 @@ fun MakhzooniApp() {
         mutableStateOf<Int?>(null)
     }
 
-    // زر الرجوع في الهاتف
     BackHandler(
         enabled = currentScreen != "home"
     ) {
-
         if (currentScreen == "inventory_details") {
-
             currentScreen = "inventory"
             currentInventoryId = null
-
         } else {
-
             currentScreen = "home"
         }
     }
@@ -73,9 +68,7 @@ fun MakhzooniApp() {
 
                 when (currentScreen) {
 
-                    // الرئيسية
                     "home" -> {
-
                         HomeScreen(
                             onNavigate = { screen ->
                                 currentScreen = screen
@@ -83,9 +76,7 @@ fun MakhzooniApp() {
                         )
                     }
 
-                    // إدارة المنتجات
                     "products" -> {
-
                         ProductsScreen(
                             onBack = {
                                 currentScreen = "home"
@@ -93,19 +84,15 @@ fun MakhzooniApp() {
                         )
                     }
 
-                    // الجرد السنوي
                     "inventory" -> {
-
                         InventoryScreen(
                             onOpenInventory = { inventoryId ->
-
                                 currentInventoryId = inventoryId
                                 currentScreen = "inventory_details"
                             }
                         )
                     }
 
-                    // تفاصيل الجرد
                     "inventory_details" -> {
 
                         val inventoryId = currentInventoryId
@@ -122,7 +109,6 @@ fun MakhzooniApp() {
 
                         } else {
 
-                            // معالجة حالة فقدان رقم الجرد
                             MissingInventoryScreen(
                                 onBack = {
                                     currentScreen = "inventory"
@@ -131,32 +117,20 @@ fun MakhzooniApp() {
                         }
                     }
 
-                    // التقارير
                     "reports" -> {
-
                         ReportsScreen()
                     }
 
-                    // النسخ الاحتياطي والاستعادة
                     "backup" -> {
-
                         BackupScreen()
                     }
 
-                    // تواريخ الصلاحية
                     "expiry" -> {
-
                         ExpiryScreen()
                     }
 
-                    // الشاشة الافتراضية
                     else -> {
-
-                        HomeScreen(
-                            onNavigate = { screen ->
-                                currentScreen = screen
-                            }
-                        )
+                        currentScreen = "home"
                     }
                 }
             }
@@ -164,101 +138,33 @@ fun MakhzooniApp() {
     }
 }
 
-// الشاشة الرئيسية
-@Composable
-fun HomeScreen(
-    onNavigate: (String) -> Unit
-) {
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-
-        Text(
-            text = "مخزوني",
-            fontSize = 34.sp
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Text("نظام الجرد السنوي وإدارة المخزون")
-
-        Spacer(modifier = Modifier.height(25.dp))
-
-        HomeButton("إدارة المنتجات") {
-            onNavigate("products")
-        }
-
-        HomeButton("الجرد السنوي") {
-            onNavigate("inventory")
-        }
-
-        HomeButton("تواريخ الصلاحية") {
-            onNavigate("expiry")
-        }
-
-        HomeButton("تقارير الجرد") {
-            onNavigate("reports")
-        }
-
-        HomeButton("النسخ الاحتياطي والاستعادة") {
-            onNavigate("backup")
-        }
-    }
-}
-
-// أزرار الرئيسية
-@Composable
-fun HomeButton(
-    title: String,
-    onClick: () -> Unit
-) {
-
-    Button(
-        onClick = onClick,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 5.dp)
-    ) {
-
-        Text(title)
-    }
-}
-
-// معالجة عدم وجود رقم الجرد
 @Composable
 fun MissingInventoryScreen(
     onBack: () -> Unit
 ) {
 
-    Column(
+    androidx.compose.foundation.layout.Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+            .then(
+                Modifier.padding(24.dp)
+            ),
+        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
     ) {
 
-        Text(
-            text = "تعذر فتح تفاصيل الجرد",
-            fontSize = 22.sp
+        androidx.compose.material3.Text(
+            text = "تعذر فتح تفاصيل الجرد"
         )
 
-        Spacer(modifier = Modifier.height(16.dp))
+        androidx.compose.material3.Text(
+            text = "يرجى اختيار عملية الجرد مرة أخرى."
+        )
 
-        Text("يرجى اختيار عملية الجرد مرة أخرى.")
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        Button(
+        androidx.compose.material3.Button(
             onClick = onBack
         ) {
-
-            Text("العودة إلى قائمة الجرد")
+            androidx.compose.material3.Text("العودة إلى قائمة الجرد")
         }
     }
 }
