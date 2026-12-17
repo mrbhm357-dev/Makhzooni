@@ -13,9 +13,11 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+
 import com.makhzooni.app.screens.ProductsScreen
 import com.makhzooni.app.screens.CustomersScreen
 import com.makhzooni.app.screens.SuppliersScreen
+import com.makhzooni.app.screens.SalesScreen
 
 class MainActivity : ComponentActivity() {
 
@@ -40,7 +42,6 @@ fun MakhzooniApp() {
     }
 
     MaterialTheme {
-
         CompositionLocalProvider(
             LocalLayoutDirection provides LayoutDirection.Rtl
         ) {
@@ -68,10 +69,7 @@ fun MakhzooniApp() {
                         onBack = { currentScreen = "home" }
                     )
 
-                    "sales" -> FeatureScreen(
-                        title = "المبيعات",
-                        onBack = { currentScreen = "home" }
-                    )
+                    "sales" -> SalesScreen()
 
                     "purchases" -> FeatureScreen(
                         title = "المشتريات",
@@ -118,4 +116,67 @@ fun HomeScreen(onNavigate: (String) -> Unit) {
             onNavigate("customers")
         }
 
-        HomeButton("
+        HomeButton("إدارة الموردين") {
+            onNavigate("suppliers")
+        }
+
+        HomeButton("المبيعات") {
+            onNavigate("sales")
+        }
+
+        HomeButton("المشتريات") {
+            onNavigate("purchases")
+        }
+
+        HomeButton("التقارير") {
+            onNavigate("reports")
+        }
+    }
+}
+
+@Composable
+fun HomeButton(
+    title: String,
+    onClick: () -> Unit
+) {
+
+    Button(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 5.dp)
+    ) {
+        Text(title)
+    }
+}
+
+@Composable
+fun FeatureScreen(
+    title: String,
+    onBack: () -> Unit
+) {
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+
+        Text(
+            text = title,
+            fontSize = 28.sp
+        )
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        Text("هذه الميزة قيد التطوير")
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        Button(onClick = onBack) {
+            Text("العودة للرئيسية")
+        }
+    }
+}
