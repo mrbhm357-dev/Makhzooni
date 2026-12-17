@@ -20,12 +20,14 @@ import java.util.Locale
 fun SalesScreen() {
 
     val context = LocalContext.current
+
     val database = remember {
         AppDatabase.getDatabase(context)
     }
 
     val productDao = database.productDao()
     val saleDao = database.saleDao()
+    val stockBatchDao = database.stockBatchDao()
 
     val products by productDao.getAllProducts()
         .collectAsState(initial = emptyList())
@@ -73,7 +75,10 @@ fun SalesScreen() {
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        Text("اختر المنتجات")
+        Text(
+            text = "اختر المنتجات",
+            style = MaterialTheme.typography.titleMedium
+        )
 
         LazyColumn(
             modifier = Modifier
@@ -89,25 +94,36 @@ fun SalesScreen() {
                         .padding(vertical = 4.dp)
                         .clickable {
 
-                            if (product.quantity <= 0) {
-                                message = "المنتج غير متوفر في المخزون"
-                            } else {
+                            val existing = cart.find {
+                                it.productId == product.id
+                            }
 
-                                val existing = cart.find {
-                                    it.productId == product.id
-                                }
+                            val currentQuantity =
+                                existing?.quantity ?: 0.0
+
+                            if (currentQuantity + 1 > product.quantity) {
+
+                                message =
+                                    "الكمية المتوفرة غير كافية للمنتج: ${product.name}"
+
+                            } else {
 
                                 if (existing != null) {
 
                                     cart = cart.map {
                                         if (it.productId == product.id) {
-                                            val newQuantity = it.quantity + 1
+
+                                            val newQuantity =
+                                                it.quantity + 1
 
                                             it.copy(
                                                 quantity = newQuantity,
                                                 total = newQuantity * it.price
                                             )
-                                        } else it
+
+                                        } else {
+                                            it
+                                        }
                                     }
 
                                 } else {
@@ -121,6 +137,8 @@ fun SalesScreen() {
                                         total = product.salePrice
                                     )
                                 }
+
+                                message = ""
                             }
                         }
                 ) {
@@ -129,7 +147,10 @@ fun SalesScreen() {
                         modifier = Modifier.padding(12.dp)
                     ) {
 
-                        Text(product.name)
+                        Text(
+                            text = product.name,
+                            style = MaterialTheme.typography.titleMedium
+                        )
 
                         Text("السعر: ${product.salePrice}")
 
@@ -143,32 +164,54 @@ fun SalesScreen() {
 
         HorizontalDivider()
 
+        Spacer(modifier = Modifier.height(8.dp))
+
         Text(
             text = "المنتجات في الفاتورة",
             style = MaterialTheme.typography.titleMedium
         )
 
-        cart.forEach { item ->
+        if (cart.isEmpty()) {
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
+            Text("لم تتم إضافة منتجات بعد")
 
-                Text("${item.productName} × ${item.quantity}")
+        } else {
 
-                Text("${item.total}")
+            cart.forEach { item ->
 
-                Text(
-                    "حذف",
-                    modifier = Modifier.clickable {
-                        cart = cart.filter {
-                            it.productId != item.productId
-                        }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+
+                    Column(
+                        modifier = Modifier.weight(1f)
+                    ) {
+
+                        Text(item.productName)
+
+                        Text(
+                            "الكمية: ${item.quantity} × السعر: ${item.price}"
+                        )
                     }
-                )
+
+                    Text("${item.total}")
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    Text(
+                        text = "حذف",
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.clickable {
+
+                            cart = cart.filter {
+                                it.productId != item.productId
+                            }
+                        }
+                    )
+                }
             }
         }
 
@@ -188,11 +231,22 @@ fun SalesScreen() {
             modifier = Modifier.fillMaxWidth()
         )
 
+        Spacer(modifier = Modifier.height(8.dp))
+
         Text("الإجمالي قبل الخصم: $subtotal")
 
-        Text("الإجمالي النهائي: $total")
+        Text("الخصم: $discount")
+
+        Text(
+            text = "الإجمالي النهائي: $total",
+            style = MaterialTheme.typography.titleMedium
+        )
+
+        Text("المدفوع: $paid")
 
         Text("المتبقي: $remaining")
+
+        Spacer(modifier = Modifier.height(8.dp))
 
         Button(
             onClick = {
@@ -206,8 +260,18 @@ fun SalesScreen() {
                             return@launch
                         }
 
-                        if (discount < 0 || discount > subtotal) {
+                        if (discountText.toDoubleOrNull() == null ||
+                            discount < 0 ||
+                            discount > subtotal
+                        ) {
                             message = "قيمة الخصم غير صحيحة"
+                            return@launch
+                        }
+
+                        if (paidText.isNotBlank() &&
+                            paidText.toDoubleOrNull() == null
+                        ) {
+                            message = "أدخل مبلغاً مدفوعاً صحيحاً"
                             return@launch
                         }
 
@@ -216,87 +280,43 @@ fun SalesScreen() {
                             return@launch
                         }
 
-                        val currentProducts = cart.map { item ->
-                            val product = productDao
-                                .getProductById(item.productId)
-                                ?: throw IllegalStateException(
-                                    "المنتج غير موجود: ${item.productName}"
-                                )
-
-                            if (product.quantity < item.quantity) {
-                                throw IllegalStateException(
-                                    "الكمية غير كافية للمنتج: ${product.name}"
-                                )
-                            }
-
-                            product
-                        }
-
                         database.withTransaction {
 
-                            val invoiceNumber = "INV-" +
-                                SimpleDateFormat(
-                                    "yyyyMMddHHmmss",
-                                    Locale.US
-                                ).format(Date())
+                            // التحقق من المخزون واستهلاك الدفعات
+                            for (item in cart) {
 
-                            val status = when {
-                                paid >= total -> "مدفوع"
-                                paid > 0 -> "مدفوع جزئياً"
-                                else -> "غير مدفوع"
-                            }
-
-                            val sale = Sale(
-                                invoiceNumber = invoiceNumber,
-                                customerName = customerName,
-                                subtotal = subtotal,
-                                discount = discount,
-                                total = total,
-                                paid = paid,
-                                remaining = remaining,
-                                paymentStatus = status
-                            )
-
-                            val saleId = saleDao.insertSale(sale)
-
-                            val saleItems = cart.map {
-                                it.copy(saleId = saleId.toInt())
-                            }
-
-                            saleDao.insertSaleItems(saleItems)
-
-                            currentProducts.forEach { product ->
-
-                                val soldQuantity = cart
-                                    .first {
-                                        it.productId == product.id
-                                    }.quantity
-
-                                productDao.updateProduct(
-                                    product.copy(
-                                        quantity = product.quantity - soldQuantity
+                                val product = productDao
+                                    .getProductById(item.productId)
+                                    ?: throw IllegalStateException(
+                                        "المنتج غير موجود: ${item.productName}"
                                     )
-                                )
-                            }
-                        }
 
-                        cart = emptyList()
-                        customerName = ""
-                        paidText = ""
-                        discountText = "0"
+                                if (product.quantity < item.quantity) {
+                                    throw IllegalStateException(
+                                        "الكمية غير كافية للمنتج: ${product.name}"
+                                    )
+                                }
 
-                        message = "تم حفظ فاتورة البيع بنجاح"
+                                val batches = stockBatchDao
+                                    .getBatchesForConsumption(product.id)
 
-                    } catch (e: Exception) {
+                                val batchQuantity = batches.sumOf {
+                                    it.quantity
+                                }
 
-                        message = e.message ?: "حدث خطأ أثناء البيع"
-                    }
-                }
+                                var remainingToConsume = item.quantity
 
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("حفظ فاتورة البيع")
-        }
+                                // استهلاك دفعات المخزون بالترتيب
+                                for (batch in batches) {
 
-        Spacer(modifier
+                                    if (remainingToConsume <= 0.000001) {
+                                        break
+                                    }
+
+                                    val used = minOf(
+                                        batch.quantity,
+                                        remainingToConsume
+                                    )
+
+                                    stockBatchDao.update(
+                                        batch.copy(
