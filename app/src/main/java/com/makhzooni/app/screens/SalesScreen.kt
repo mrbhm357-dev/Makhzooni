@@ -385,8 +385,6 @@ fun SalesScreen() {
 
                         database.withTransaction {
 
-                            // جلب العميل الحالي من قاعدة البيانات
-
                             val finalCustomer =
                                 selectedCustomer?.let {
                                     customerDao.getById(it.id)
@@ -396,9 +394,8 @@ fun SalesScreen() {
                                 finalCustomer?.name
                                     ?: customerName.trim()
 
-                            // التحقق من المخزون قبل إنشاء الفاتورة
-
-                            val currentProducts = mutableMapOf<Int, Product>()
+                            val currentProducts =
+                                mutableMapOf<Int, Product>()
 
                             for (item in cart) {
 
@@ -428,8 +425,6 @@ fun SalesScreen() {
                                 else -> "غير مدفوع"
                             }
 
-                            // إنشاء فاتورة البيع
-
                             val sale = Sale(
                                 invoiceNumber = invoiceNumber,
                                 customerId = finalCustomer?.id,
@@ -445,8 +440,6 @@ fun SalesScreen() {
                             val saleId =
                                 saleDao.insertSale(sale)
 
-                            // حفظ تفاصيل الفاتورة
-
                             val savedItems = cart.map { item ->
 
                                 item.copy(
@@ -457,9 +450,6 @@ fun SalesScreen() {
                             }
 
                             saleDao.insertSaleItems(savedItems)
-
-                            // خصم المخزون من الدفعات أولاً
-                            // ثم من الكمية القديمة إن وجدت
 
                             for (item in savedItems) {
 
@@ -482,11 +472,10 @@ fun SalesScreen() {
                                         break
                                     }
 
-                                    val consumed =
-                                        minOf(
-                                            batch.quantity,
-                                            quantityToConsume
-                                        )
+                                    val consumed = minOf(
+                                        batch.quantity,
+                                        quantityToConsume
+                                    )
 
                                     stockBatchDao.update(
                                         batch.copy(
@@ -498,8 +487,6 @@ fun SalesScreen() {
                                     quantityToConsume -= consumed
                                 }
 
-                                // تحديث كمية المنتج مرة واحدة فقط
-
                                 productDao.update(
                                     product.copy(
                                         quantity =
@@ -507,8 +494,6 @@ fun SalesScreen() {
                                     )
                                 )
                             }
-
-                            // تحديث رصيد العميل المسجل
 
                             if (finalCustomer != null) {
 
@@ -524,8 +509,6 @@ fun SalesScreen() {
                                 )
                             }
                         }
-
-                        // تنظيف الفاتورة بعد نجاح الحفظ
 
                         cart = emptyList()
 
@@ -571,8 +554,6 @@ fun SalesScreen() {
             style = MaterialTheme.typography.titleMedium
         )
 
-        purchasesListPlaceholder()
-        
         sales.take(5).forEach { sale ->
 
             Card(
@@ -600,8 +581,6 @@ fun SalesScreen() {
             }
         }
     }
-
-    // نافذة اختيار العميل المسجل
 
     if (showCustomerDialog) {
 
