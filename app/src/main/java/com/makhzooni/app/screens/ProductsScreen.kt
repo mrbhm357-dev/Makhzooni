@@ -26,11 +26,17 @@ fun ProductsScreen(
 ) {
     val context = LocalContext.current
 
-    val dao = remember {
-        AppDatabase.getDatabase(context).productDao()
+    val database = remember {
+        AppDatabase.getDatabase(context)
     }
 
+    val dao = database.productDao()
+    val batchDao = database.stockBatchDao()
+
     val products by dao.getAllProducts()
+        .collectAsState(initial = emptyList())
+
+    val batchTotals by batchDao.getAllProductBatchTotals()
         .collectAsState(initial = emptyList())
 
     val scope = rememberCoroutineScope()
@@ -39,6 +45,12 @@ fun ProductsScreen(
     var showDialog by remember { mutableStateOf(false) }
     var selectedProduct by remember { mutableStateOf<Product?>(null) }
     var deleteProduct by remember { mutableStateOf<Product?>(null) }
+
+    val batchQuantityMap = remember(batchTotals) {
+        batchTotals.associate {
+            it.productId to it.totalQuantity
+        }
+    }
 
     val filteredProducts = products.filter {
         it.name.contains(search, ignoreCase = true) ||
@@ -120,6 +132,7 @@ fun ProductsScreen(
 
                         ProductCard(
                             product = product,
+                            batchQuantity = batchQuantityMap[product.id],
                             onEdit = {
                                 selectedProduct = product
                                 showDialog = true
@@ -134,7 +147,6 @@ fun ProductsScreen(
         }
     }
 
-    // إضافة أو تعديل منتج
     if (showDialog) {
 
         ProductDialog(
@@ -158,7 +170,6 @@ fun ProductsScreen(
         )
     }
 
-    // تأكيد حذف المنتج
     deleteProduct?.let { product ->
 
         AlertDialog(
@@ -200,13 +211,17 @@ fun ProductsScreen(
     }
 }
 
-// بطاقة المنتج
 @Composable
 fun ProductCard(
     product: Product,
+    batchQuantity: Double?,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
+
+    val difference = batchQuantity?.let {
+        it - product.quantity
+    }
 
     Card(
         modifier = Modifier.fillMaxWidth()
@@ -224,22 +239,48 @@ fun ProductCard(
 
             Spacer(modifier = Modifier.height(5.dp))
 
-            Text(
-                "الباركود: ${product.barcode ?: "غير محدد"}"
-            )
+            Text("الباركود: ${product.barcode ?: "غير محدد"}")
 
             Text(
                 "التصنيف: ${product.category.ifBlank { "غير محدد" }}"
             )
 
-            Text(
-                "الكمية المسجلة: ${product.quantity}"
-            )
+            Text("الكمية المسجلة: ${product.quantity}")
+
+            if (batchQuantity == null) {
+
+                Text(
+                    text = "لم تُسجل دفعات لهذا المنتج",
+                    color = MaterialTheme.colorScheme.tertiary
+                )
+
+            } else {
+
+                Text("مجموع كميات الدفعات: $batchQuantity")
+
+                Text("الفرق بين الدفعات والكمية المسجلة: $difference")
+
+                if (difference != 0.0) {
+
+                    Text(
+                        text = "تنبيه: الكميات غير متطابقة",
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                } else {
+
+                    Text(
+                        text = "الكميات متطابقة",
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
 
             if (product.quantity <= product.minQuantity) {
 
                 Text(
-                    text = "تنبيه: الكمية منخفضة",
+                    text = "تنبيه: الكمية المسجلة منخفضة",
                     color = MaterialTheme.colorScheme.error
                 )
             }
@@ -274,7 +315,6 @@ fun ProductCard(
     }
 }
 
-// نافذة إضافة وتعديل المنتج
 @Composable
 fun ProductDialog(
     product: Product?,
@@ -467,18 +507,14 @@ fun ProductDialog(
                     }
 
                     onSave(
-
                         Product(
                             id = product?.id ?: 0,
                             name = productName,
                             barcode = barcode.ifBlank { null },
                             category = category.trim(),
                             quantity = qty,
-
-                            // الحفاظ على بيانات الأسعار القديمة
                             purchasePrice = product?.purchasePrice ?: 0.0,
                             salePrice = product?.salePrice ?: 0.0,
-
                             minQuantity = minimum,
                             expiryDate = expiry,
                             createdAt = product?.createdAt
@@ -500,7 +536,6 @@ fun ProductDialog(
     )
 }
 
-// حقل إدخال موحد
 @Composable
 fun ProductInput(
     name: String,
