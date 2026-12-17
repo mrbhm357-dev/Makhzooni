@@ -31,8 +31,18 @@ interface StockBatchDao {
 
     @Query("""
         SELECT * FROM stock_batches
-        ORDER BY createdAt DESC
+        WHERE productId = :productId
+        AND quantity > 0
+        ORDER BY
+            CASE WHEN expiryDate IS NULL THEN 1 ELSE 0 END,
+            expiryDate ASC,
+            id ASC
     """)
+    suspend fun getBatchesForConsumption(
+        productId: Int
+    ): List<StockBatch>
+
+    @Query("SELECT * FROM stock_batches ORDER BY createdAt DESC")
     fun getAllBatches(): Flow<List<StockBatch>>
 
     @Query("""
