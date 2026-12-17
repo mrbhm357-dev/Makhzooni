@@ -33,10 +33,11 @@ fun CustomersScreen(
     var showDialog by remember { mutableStateOf(false) }
     var selectedCustomer by remember { mutableStateOf<Customer?>(null) }
     var customerToDelete by remember { mutableStateOf<Customer?>(null) }
+    var message by remember { mutableStateOf("") }
 
     val filteredCustomers = customers.filter {
-        it.name.contains(search, true) ||
-        it.phone.contains(search, true)
+        it.name.contains(search, ignoreCase = true) ||
+        it.phone.contains(search, ignoreCase = true)
     }
 
     Scaffold(
@@ -81,19 +82,30 @@ fun CustomersScreen(
 
             Text("عدد العملاء: ${customers.size}")
 
+            if (message.isNotBlank()) {
+                Text(
+                    text = message,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+
             Spacer(modifier = Modifier.height(12.dp))
 
             if (filteredCustomers.isEmpty()) {
+
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
                     Text("لا يوجد عملاء")
                 }
+
             } else {
+
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+
                     items(
                         filteredCustomers,
                         key = { it.id }
@@ -102,9 +114,11 @@ fun CustomersScreen(
                         Card(
                             modifier = Modifier.fillMaxWidth()
                         ) {
+
                             Column(
                                 modifier = Modifier.padding(14.dp)
                             ) {
+
                                 Text(
                                     customer.name,
                                     style = MaterialTheme.typography.titleMedium
@@ -113,10 +127,15 @@ fun CustomersScreen(
                                 Text("الهاتف: ${customer.phone}")
                                 Text("العنوان: ${customer.address}")
 
+                                if (customer.notes.isNotBlank()) {
+                                    Text("ملاحظات: ${customer.notes}")
+                                }
+
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.End
                                 ) {
+
                                     TextButton(
                                         onClick = {
                                             selectedCustomer = customer
@@ -146,6 +165,7 @@ fun CustomersScreen(
     }
 
     if (showDialog) {
+
         CustomerDialog(
             customer = selectedCustomer,
             onDismiss = {
@@ -154,10 +174,19 @@ fun CustomersScreen(
             onSave = { customer ->
 
                 scope.launch {
-                    if (selectedCustomer == null) {
-                        dao.insert(customer)
-                    } else {
-                        dao.update(customer)
+
+                    try {
+
+                        if (selectedCustomer == null) {
+                            dao.insert(customer)
+                            message = "تمت إضافة العميل بنجاح"
+                        } else {
+                            dao.update(customer)
+                            message = "تم تعديل بيانات العميل"
+                        }
+
+                    } catch (e: Exception) {
+                        message = e.message ?: "حدث خطأ أثناء الحفظ"
                     }
                 }
 
@@ -179,11 +208,20 @@ fun CustomersScreen(
                 Text("هل تريد حذف ${customer.name}؟")
             },
             confirmButton = {
+
                 TextButton(
                     onClick = {
+
                         scope.launch {
-                            dao.delete(customer)
+
+                            try {
+                                dao.delete(customer)
+                                message = "تم حذف العميل"
+                            } catch (e: Exception) {
+                                message = e.message ?: "تعذر حذف العميل"
+                            }
                         }
+
                         customerToDelete = null
                     }
                 ) {
@@ -191,6 +229,7 @@ fun CustomersScreen(
                 }
             },
             dismissButton = {
+
                 TextButton(
                     onClick = {
                         customerToDelete = null
@@ -209,6 +248,7 @@ fun CustomerDialog(
     onDismiss: () -> Unit,
     onSave: (Customer) -> Unit
 ) {
+
     var name by remember(customer) {
         mutableStateOf(customer?.name ?: "")
     }
@@ -222,39 +262,4 @@ fun CustomerDialog(
     }
 
     var notes by remember(customer) {
-        mutableStateOf(customer?.notes ?: "")
-    }
-
-    var error by remember { mutableStateOf("") }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(if (customer == null) "إضافة عميل" else "تعديل العميل")
-        },
-        text = {
-            Column {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("اسم العميل") },
-                    singleLine = true
-                )
-
-                OutlinedTextField(
-                    value = phone,
-                    onValueChange = { phone = it },
-                    label = { Text("رقم الهاتف") },
-                    singleLine = true
-                )
-
-                OutlinedTextField(
-                    value = address,
-                    onValueChange = { address = it },
-                    label = { Text("العنوان") },
-                    singleLine = true
-                )
-
-                OutlinedTextField(
-                    value = notes,
-                    onValueChange =
+        mutableStateOf(customer?.notes
