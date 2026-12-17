@@ -29,4 +29,10 @@ interface SupplierDao {
 
     @Query("SELECT * FROM suppliers WHERE id = :id LIMIT 1")
     suspend fun getById(id: Int): Supplier?
+
+    @Query("""
+        SELECT COUNT(*) FROM purchases
+        WHERE supplierId = :supplierId
+    """)
+    suspend fun getPurchaseCount(supplierId: Int): Int
 }
