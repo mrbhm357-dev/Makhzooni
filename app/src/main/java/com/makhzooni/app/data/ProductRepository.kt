@@ -18,7 +18,15 @@ class ProductRepository(
         return productDao.insert(product)
     }
 
+    suspend fun updateProduct(product: Product) {
+        productDao.update(product)
+    }
+
     suspend fun deleteProduct(id: Long) {
         productDao.deleteProduct(id)
+    }
+
+    suspend fun getProductsCount(): Int {
+        return productDao.getProductsCount()
     }
 }
