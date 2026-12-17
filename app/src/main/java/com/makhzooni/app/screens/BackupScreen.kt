@@ -1,20 +1,20 @@
 package com.makhzooni.app.screens
 
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.makhzooni.app.backup.BackupManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.FileInputStream
 
 @Composable
 fun BackupScreen() {
@@ -22,206 +22,180 @@ fun BackupScreen() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var message by remember { mutableStateOf("") }
-    var loading by remember { mutableStateOf(false) }
-    var pendingBackup by remember { mutableStateOf<File?>(null) }
-    var showRestoreDialog by remember { mutableStateOf(false) }
-
-    // اختيار مكان حفظ النسخة الاحتياطية
-    val saveBackupLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument(
-            "application/octet-stream"
-        )
-    ) { uri ->
-
-        val backupFile = pendingBackup
-
-        if (uri != null && backupFile != null) {
-
-            loading = true
-            message = "جارٍ حفظ النسخة..."
-
-            scope.launch {
-
-                val success = withContext(Dispatchers.IO) {
-
-                    try {
-
-                        val outputStream =
-                            context.contentResolver.openOutputStream(uri)
-
-                        if (outputStream == null) {
-                            false
-                        } else {
-
-                            outputStream.use { output ->
-
-                                FileInputStream(backupFile).use { input ->
-                                    input.copyTo(output)
-                                    output.flush()
-                                }
-                            }
-
-                            true
-                        }
-
-                    } catch (e: Exception) {
-                        false
-                    }
-                }
-
-                loading = false
-
-                message = if (success) {
-                    "تم حفظ النسخة الاحتياطية بنجاح"
-                } else {
-                    "تعذر حفظ النسخة الاحتياطية"
-                }
-
-                pendingBackup = null
-            }
-
-        } else {
-
-            pendingBackup = null
-            message = "تم إلغاء حفظ النسخة"
-        }
+    var loading by remember {
+        mutableStateOf(false)
     }
 
-    // اختيار نسخة احتياطية لاستعادتها
-    val restoreLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
+    var message by remember {
+        mutableStateOf("")
+    }
 
-        if (uri != null) {
+    var pendingBackup by remember {
+        mutableStateOf<File?>(null)
+    }
 
-            loading = true
-            message = "جارٍ التحقق من النسخة واستعادتها..."
+    var selectedRestoreUri by remember {
+        mutableStateOf<Uri?>(null)
+    }
 
-            scope.launch {
+    var showRestoreDialog by remember {
+        mutableStateOf(false)
+    }
 
-                val result = withContext(Dispatchers.IO) {
+    // اختيار مكان حفظ النسخة الاحتياطية
+    val createDocumentLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.CreateDocument(
+                "application/octet-stream"
+            )
+        ) { uri ->
 
-                    var temporaryFile: File? = null
+            val backup = pendingBackup
+
+            if (uri != null && backup != null) {
+
+                scope.launch {
+
+                    loading = true
 
                     try {
 
-                        temporaryFile = File.createTempFile(
-                            "makhzooni_restore_",
-                            ".db",
-                            context.cacheDir
-                        )
+                        withContext(Dispatchers.IO) {
 
-                        val inputStream =
-                            context.contentResolver.openInputStream(uri)
-                                ?: throw Exception("تعذر قراءة الملف")
+                            context.contentResolver
+                                .openOutputStream(uri, "w")
+                                ?.use { output ->
 
-                        inputStream.use { input ->
+                                    backup.inputStream().use { input ->
+                                        input.copyTo(output)
+                                    }
 
-                            temporaryFile.outputStream().use { output ->
-                                input.copyTo(output)
-                                output.flush()
-                            }
+                                } ?: throw Exception(
+                                    "تعذر فتح ملف الحفظ"
+                                )
                         }
 
-                        BackupManager.restoreBackup(
-                            context,
-                            temporaryFile
-                        )
+                        message = "تم حفظ النسخة الاحتياطية بنجاح"
 
                     } catch (e: Exception) {
 
-                        false
+                        message =
+                            "تعذر حفظ النسخة: ${e.message}"
 
                     } finally {
 
-                        temporaryFile?.delete()
+                        loading = false
+                        pendingBackup = null
                     }
                 }
 
-                loading = false
+            } else {
 
-                message = if (result) {
-
-                    "تمت استعادة النسخة بنجاح. أغلق التطبيق وافتحه مجدداً لتحديث البيانات."
-
-                } else {
-
-                    "فشلت الاستعادة. تأكد من اختيار نسخة احتياطية سليمة بالإصدار 6 أو 7."
-                }
-
+                pendingBackup = null
+                message = "تم إلغاء حفظ النسخة الاحتياطية"
             }
-
-        } else {
-
-            message = "تم إلغاء اختيار النسخة الاحتياطية"
         }
-    }
+
+    // اختيار نسخة للاستعادة
+    val openDocumentLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.OpenDocument()
+        ) { uri ->
+
+            if (uri != null) {
+
+                selectedRestoreUri = uri
+                showRestoreDialog = true
+
+            } else {
+
+                message = "لم يتم اختيار ملف"
+            }
+        }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(20.dp)
+            .padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
 
         Text(
             text = "النسخ الاحتياطي والاستعادة",
-            fontSize = 25.sp
+            style = MaterialTheme.typography.headlineSmall
         )
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(20.dp))
 
         Text(
-            text = "احمِ منتجاتك وسجلات الجرد السنوية من الفقدان."
+            text = "يمكنك حفظ نسخة من بيانات مخزوني واستعادتها عند الحاجة.",
+            style = MaterialTheme.typography.bodyMedium
         )
 
         Spacer(modifier = Modifier.height(25.dp))
 
         // إنشاء نسخة احتياطية
         Button(
+            enabled = !loading,
+            modifier = Modifier.fillMaxWidth(),
             onClick = {
-
-                loading = true
-                message = "جارٍ إنشاء النسخة الاحتياطية..."
 
                 scope.launch {
 
-                    val file = withContext(Dispatchers.IO) {
-                        BackupManager.createBackup(context)
-                    }
+                    loading = true
+                    message = ""
 
-                    loading = false
+                    try {
 
-                    if (file != null) {
+                        val backupFile = withContext(
+                            Dispatchers.IO
+                        ) {
 
-                        pendingBackup = file
+                            BackupManager.createBackup(context)
+                        }
 
-                        saveBackupLauncher.launch(
-                            "makhzooni_backup_${System.currentTimeMillis()}.db"
-                        )
+                        if (backupFile != null) {
 
-                    } else {
+                            pendingBackup = backupFile
 
-                        message = "تعذر إنشاء النسخة الاحتياطية"
+                            createDocumentLauncher.launch(
+                                backupFile.name
+                            )
+
+                        } else {
+
+                            message =
+                                "تعذر إنشاء النسخة الاحتياطية"
+                        }
+
+                    } catch (e: Exception) {
+
+                        message =
+                            "حدث خطأ: ${e.message}"
+
+                    } finally {
+
+                        loading = false
                     }
                 }
-            },
-            enabled = !loading,
-            modifier = Modifier.fillMaxWidth()
+            }
         ) {
 
             Text("إنشاء نسخة احتياطية")
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
         // استعادة نسخة احتياطية
         OutlinedButton(
-            onClick = {
-                showRestoreDialog = true
-            },
             enabled = !loading,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
+            onClick = {
+
+                openDocumentLauncher.launch(
+                    arrayOf("*/*")
+                )
+            }
         ) {
 
             Text("استعادة نسخة احتياطية")
@@ -233,73 +207,142 @@ fun BackupScreen() {
 
             CircularProgressIndicator()
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Text("يرجى الانتظار...")
         }
 
         if (message.isNotBlank()) {
 
             Card(
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp)
             ) {
 
                 Text(
                     text = message,
-                    modifier = Modifier.padding(14.dp),
-                    color = MaterialTheme.colorScheme.primary
+                    modifier = Modifier.padding(16.dp)
                 )
             }
         }
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        Text(
-            text = "تنبيه: استعادة نسخة احتياطية تستبدل البيانات الحالية ببيانات النسخة المختارة. احفظ نسخة من بياناتك الحالية أولاً.",
-            color = MaterialTheme.colorScheme.error,
-            style = MaterialTheme.typography.bodyMedium
-        )
     }
 
-    // نافذة تأكيد الاستعادة
+    // تأكيد الاستعادة
     if (showRestoreDialog) {
 
         AlertDialog(
 
             onDismissRequest = {
-                showRestoreDialog = false
+
+                if (!loading) {
+                    showRestoreDialog = false
+                    selectedRestoreUri = null
+                }
             },
 
             title = {
-                Text("تأكيد الاستعادة")
+                Text("تأكيد استعادة النسخة")
             },
 
             text = {
+
                 Text(
-                    "هل تريد استعادة نسخة احتياطية؟ ستُستبدل قاعدة البيانات الحالية ببيانات النسخة المختارة. يُنصح بإنشاء نسخة احتياطية من بياناتك الحالية أولاً."
+                    "تنبيه: ستُستبدل البيانات الحالية بالبيانات الموجودة في النسخة الاحتياطية. " +
+                        "تأكد من الاحتفاظ بنسخة من بياناتك الحالية قبل المتابعة."
                 )
             },
 
             confirmButton = {
 
                 TextButton(
+                    enabled = !loading,
                     onClick = {
 
-                        showRestoreDialog = false
+                        val uri = selectedRestoreUri
 
-                        restoreLauncher.launch(
-                            arrayOf("*/*")
-                        )
+                        if (uri != null) {
+
+                            showRestoreDialog = false
+
+                            scope.launch {
+
+                                loading = true
+                                message = ""
+
+                                try {
+
+                                    val restored = withContext(
+                                        Dispatchers.IO
+                                    ) {
+
+                                        val temporaryFile = File(
+                                            context.cacheDir,
+                                            "makhzooni_restore_${System.currentTimeMillis()}.db"
+                                        )
+
+                                        try {
+
+                                            context.contentResolver
+                                                .openInputStream(uri)
+                                                ?.use { input ->
+
+                                                    temporaryFile.outputStream()
+                                                        .use { output ->
+                                                            input.copyTo(output)
+                                                        }
+
+                                                } ?: throw Exception(
+                                                    "تعذر قراءة الملف"
+                                                )
+
+                                            BackupManager.restoreBackup(
+                                                context,
+                                                temporaryFile
+                                            )
+
+                                        } finally {
+
+                                            temporaryFile.delete()
+                                        }
+                                    }
+
+                                    message = if (restored) {
+
+                                        "تمت الاستعادة بنجاح. أغلق التطبيق وافتحه مرة أخرى."
+
+                                    } else {
+
+                                        "فشلت الاستعادة. لم يتم اعتماد النسخة المختارة."
+                                    }
+
+                                } catch (e: Exception) {
+
+                                    message =
+                                        "حدث خطأ أثناء الاستعادة: ${e.message}"
+
+                                } finally {
+
+                                    loading = false
+                                    selectedRestoreUri = null
+                                }
+                            }
+                        }
                     }
                 ) {
 
-                    Text("اختيار النسخة")
+                    Text("استعادة")
                 }
             },
 
             dismissButton = {
 
                 TextButton(
+                    enabled = !loading,
                     onClick = {
+
                         showRestoreDialog = false
+                        selectedRestoreUri = null
                     }
                 ) {
 
