@@ -50,6 +50,17 @@ fun HomeScreen(
         HomeButton("النسخ الاحتياطي والاستعادة") {
             onNavigate("backup")
         }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        OutlinedButton(
+            onClick = {
+                onNavigate("appearance")
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("⚙ إعدادات المظهر والألوان")
+        }
     }
 }
 
