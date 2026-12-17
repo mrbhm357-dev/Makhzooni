@@ -13,7 +13,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
@@ -27,6 +26,7 @@ import com.makhzooni.app.screens.ExpiryScreen
 import com.makhzooni.app.screens.AppearanceSettingsScreen
 import com.makhzooni.app.screens.InventoryComparisonScreen
 import com.makhzooni.app.screens.StockMovementScreen
+import com.makhzooni.app.screens.BarcodeScannerScreen
 
 class MainActivity : ComponentActivity() {
 
@@ -57,6 +57,10 @@ fun MakhzooniApp() {
 
     var currentInventoryId by rememberSaveable {
         mutableStateOf<Int?>(null)
+    }
+
+    var scannedBarcode by rememberSaveable {
+        mutableStateOf("")
     }
 
     var appearanceMode by remember {
@@ -107,11 +111,20 @@ fun MakhzooniApp() {
     BackHandler(
         enabled = currentScreen != "home"
     ) {
-        if (currentScreen == "inventory_details") {
-            currentScreen = "inventory"
-            currentInventoryId = null
-        } else {
-            currentScreen = "home"
+        when (currentScreen) {
+
+            "inventory_details" -> {
+                currentScreen = "inventory"
+                currentInventoryId = null
+            }
+
+            "barcode_result" -> {
+                currentScreen = "barcode_scanner"
+            }
+
+            else -> {
+                currentScreen = "home"
+            }
         }
     }
 
@@ -120,7 +133,8 @@ fun MakhzooniApp() {
     ) {
 
         CompositionLocalProvider(
-            LocalLayoutDirection provides LayoutDirection.Rtl
+            androidx.compose.ui.platform.LocalLayoutDirection provides
+                LayoutDirection.Rtl
         ) {
 
             Surface(
@@ -140,6 +154,33 @@ fun MakhzooniApp() {
 
                     "products" -> {
                         ProductsScreen(
+                            onBack = {
+                                currentScreen = "home"
+                            }
+                        )
+                    }
+
+                    "barcode_scanner" -> {
+                        BarcodeScannerScreen(
+                            onBarcodeDetected = { code ->
+                                scannedBarcode = code
+                                currentScreen = "barcode_result"
+                            },
+                            onBack = {
+                                currentScreen = "home"
+                            }
+                        )
+                    }
+
+                    "barcode_result" -> {
+                        BarcodeResultScreen(
+                            barcode = scannedBarcode,
+                            onScanAgain = {
+                                currentScreen = "barcode_scanner"
+                            },
+                            onOpenProducts = {
+                                currentScreen = "products"
+                            },
                             onBack = {
                                 currentScreen = "home"
                             }
@@ -238,6 +279,60 @@ fun MakhzooniApp() {
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun BarcodeResultScreen(
+    barcode: String,
+    onScanAgain: () -> Unit,
+    onOpenProducts: () -> Unit,
+    onBack: () -> Unit
+) {
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+
+        Text(
+            text = "تمت قراءة الباركود",
+            style = MaterialTheme.typography.headlineSmall
+        )
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        Text(
+            text = barcode,
+            style = MaterialTheme.typography.titleLarge
+        )
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        Button(
+            onClick = onOpenProducts,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("الانتقال إلى المنتجات")
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        OutlinedButton(
+            onClick = onScanAgain,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("مسح باركود آخر")
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        TextButton(onClick = onBack) {
+            Text("رجوع")
         }
     }
 }
