@@ -12,163 +12,275 @@ import androidx.compose.ui.unit.sp
 import com.makhzooni.app.data.AppDatabase
 import com.makhzooni.app.data.InventoryCount
 import com.makhzooni.app.data.InventoryCountItem
+import com.makhzooni.app.pdf.PdfManager
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class InventoryReportData(
-val inventory: InventoryCount,
-val items: List<InventoryCountItem>
+    val inventory: InventoryCount,
+    val items: List<InventoryCountItem>
 ) {
-val totalProducts: Int
-get() = items.size
+    val totalProducts: Int
+        get() = items.size
 
-val matchingProducts: Int
-    get() = items.count { it.difference == 0.0 }
+    val matchingProducts: Int
+        get() = items.count { it.difference == 0.0 }
 
-val shortageProducts: Int
-    get() = items.count { it.difference < 0.0 }
+    val shortageProducts: Int
+        get() = items.count { it.difference < 0.0 }
 
-val surplusProducts: Int
-    get() = items.count { it.difference > 0.0 }
+    val surplusProducts: Int
+        get() = items.count { it.difference > 0.0 }
 
-val totalShortage: Double
-    get() = items.filter { it.difference < 0.0 }
-        .sumOf { -it.difference }
+    val totalShortage: Double
+        get() = items.filter { it.difference < 0.0 }
+            .sumOf { -it.difference }
 
-val totalSurplus: Double
-    get() = items.filter { it.difference > 0.0 }
-        .sumOf { it.difference }
-
+    val totalSurplus: Double
+        get() = items.filter { it.difference > 0.0 }
+            .sumOf { it.difference }
 }
 
 @Composable
 fun ReportsScreen() {
 
-val context = LocalContext.current
-val database = remember {
-    AppDatabase.getDatabase(context)
-}
-
-val inventoryDao = database.inventoryCountDao()
-
-val inventories by inventoryDao.getAllInventoryCounts()
-    .collectAsState(initial = emptyList())
-
-var reports by remember {
-    mutableStateOf<List<InventoryReportData>>(emptyList())
-}
-
-var loading by remember {
-    mutableStateOf(true)
-}
-
-var errorMessage by remember {
-    mutableStateOf("")
-}
-
-LaunchedEffect(inventories) {
-    loading = true
-    errorMessage = ""
-
-    try {
-        reports = inventories.map { inventory ->
-            InventoryReportData(
-                inventory = inventory,
-                items = inventoryDao.getItemsOnce(inventory.id)
-            )
-        }
-    } catch (e: Exception) {
-        errorMessage = "تعذر تحميل التقارير: ${e.message}"
+    val context = LocalContext.current
+    val database = remember {
+        AppDatabase.getDatabase(context)
     }
 
-    loading = false
-}
+    val inventoryDao = database.inventoryCountDao()
 
-Column(
-    modifier = Modifier
-        .fillMaxSize()
-        .padding(16.dp)
-) {
+    val inventories by inventoryDao.getAllInventoryCounts()
+        .collectAsState(initial = emptyList())
 
-    Text(
-        text = "تقارير الجرد",
-        fontSize = 28.sp
-    )
+    val scope = rememberCoroutineScope()
 
-    Spacer(modifier = Modifier.height(8.dp))
+    var reports by remember {
+        mutableStateOf<List<InventoryReportData>>(emptyList())
+    }
 
-    Text("ملخص نتائج عمليات الجرد السنوية")
+    var loading by remember {
+        mutableStateOf(true)
+    }
 
-    Spacer(modifier = Modifier.height(16.dp))
+    var errorMessage by remember {
+        mutableStateOf("")
+    }
 
-    if (loading) {
-        CircularProgressIndicator()
-    } else if (errorMessage.isNotBlank()) {
+    var exportMessage by remember {
+        mutableStateOf("")
+    }
+
+    var exportingId by remember {
+        mutableIntStateOf(-1)
+    }
+
+    LaunchedEffect(inventories) {
+        loading = true
+        errorMessage = ""
+
+        try {
+            reports = inventories.map { inventory ->
+                InventoryReportData(
+                    inventory = inventory,
+                    items = inventoryDao.getItemsOnce(inventory.id)
+                )
+            }
+        } catch (e: Exception) {
+            errorMessage = "تعذر تحميل التقارير: ${e.message}"
+        }
+
+        loading = false
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp)
+    ) {
+
         Text(
-            text = errorMessage,
-            color = MaterialTheme.colorScheme.error
+            text = "تقارير الجرد",
+            fontSize = 28.sp
         )
-    } else if (reports.isEmpty()) {
-        Text("لا توجد عمليات جرد لعرض تقاريرها")
-    } else {
 
-        LazyColumn(
-            modifier = Modifier.fillMaxSize()
-        ) {
-            items(reports, key = { it.inventory.id }) { report ->
+        Spacer(modifier = Modifier.height(8.dp))
 
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 6.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp)
+        Text("ملخص نتائج عمليات الجرد السنوية")
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        if (loading) {
+
+            CircularProgressIndicator()
+
+        } else if (errorMessage.isNotBlank()) {
+
+            Text(
+                text = errorMessage,
+                color = MaterialTheme.colorScheme.error
+            )
+
+        } else if (reports.isEmpty()) {
+
+            Text("لا توجد عمليات جرد لعرض تقاريرها")
+
+        } else {
+
+            LazyColumn(
+                modifier = Modifier.fillMaxSize()
+            ) {
+                items(reports, key = { it.inventory.id }) { report ->
+
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 6.dp)
                     ) {
 
-                        Text(
-                            text = report.inventory.name,
-                            style = MaterialTheme.typography.titleLarge
-                        )
+                        Column(
+                            modifier = Modifier.padding(16.dp)
+                        ) {
 
-                        Text("السنة: ${report.inventory.year}")
+                            Text(
+                                text = report.inventory.name,
+                                style = MaterialTheme.typography.titleLarge
+                            )
 
-                        HorizontalDivider(
-                            modifier = Modifier.padding(vertical = 10.dp)
-                        )
+                            Text("السنة: ${report.inventory.year}")
 
-                        ReportRow(
-                            "إجمالي المنتجات",
-                            report.totalProducts.toString()
-                        )
+                            HorizontalDivider(
+                                modifier = Modifier.padding(vertical = 10.dp)
+                            )
 
-                        ReportRow(
-                            "المنتجات المطابقة",
-                            report.matchingProducts.toString()
-                        )
+                            ReportRow(
+                                "إجمالي المنتجات",
+                                report.totalProducts.toString()
+                            )
 
-                        ReportRow(
-                            "المنتجات التي بها عجز",
-                            report.shortageProducts.toString()
-                        )
+                            ReportRow(
+                                "المنتجات المطابقة",
+                                report.matchingProducts.toString()
+                            )
 
-                        ReportRow(
-                            "المنتجات التي بها زيادة",
-                            report.surplusProducts.toString()
-                        )
+                            ReportRow(
+                                "المنتجات التي بها عجز",
+                                report.shortageProducts.toString()
+                            )
 
-                        HorizontalDivider(
-                            modifier = Modifier.padding(vertical = 10.dp)
-                        )
+                            ReportRow(
+                                "المنتجات التي بها زيادة",
+                                report.surplusProducts.toString()
+                            )
 
-                        ReportRow(
-                            "إجمالي العجز",
-                            formatQuantity(report.totalShortage)
-                        )
+                            HorizontalDivider(
+                                modifier = Modifier.padding(vertical = 10.dp)
+                            )
 
-                        ReportRow(
-                            "إجمالي الزيادة",
-                            formatQuantity(report.totalSurplus)
-                        )
+                            ReportRow(
+                                "إجمالي العجز",
+                                formatQuantity(report.totalShortage)
+                            )
+
+                            ReportRow(
+                                "إجمالي الزيادة",
+                                formatQuantity(report.totalSurplus)
+                            )
+
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            Button(
+                                onClick = {
+
+                                    exportMessage = ""
+                                    exportingId = report.inventory.id
+
+                                    scope.launch {
+
+                                        val file = withContext(Dispatchers.IO) {
+
+                                            val lines = buildList {
+
+                                                add("اسم الجرد: ${report.inventory.name}")
+                                                add("السنة: ${report.inventory.year}")
+                                                add("")
+                                                add("ملخص الجرد")
+                                                add("عدد المنتجات: ${report.totalProducts}")
+                                                add("المنتجات المطابقة: ${report.matchingProducts}")
+                                                add("منتجات العجز: ${report.shortageProducts}")
+                                                add("منتجات الزيادة: ${report.surplusProducts}")
+                                                add("إجمالي العجز: ${formatQuantity(report.totalShortage)}")
+                                                add("إجمالي الزيادة: ${formatQuantity(report.totalSurplus)}")
+                                                add("")
+                                                add("تفاصيل المنتجات")
+                                                add("--------------------------------")
+
+                                                report.items.forEach { item ->
+
+                                                    add("المنتج: ${item.productName}")
+                                                    add("الكمية المسجلة: ${formatQuantity(item.systemQuantity)}")
+                                                    add("الكمية الفعلية: ${formatQuantity(item.actualQuantity)}")
+
+                                                    val difference = item.difference
+
+                                                    val differenceText = when {
+                                                        difference < 0 -> "عجز: ${formatQuantity(-difference)}"
+                                                        difference > 0 -> "زيادة: ${formatQuantity(difference)}"
+                                                        else -> "مطابق"
+                                                    }
+
+                                                    add("النتيجة: $differenceText")
+
+                                                    if (item.notes.isNotBlank()) {
+                                                        add("ملاحظات: ${item.notes}")
+                                                    }
+
+                                                    add("--------------------------------")
+                                                }
+                                            }
+
+                                            PdfManager.createReport(
+                                                context = context,
+                                                title = "تقرير الجرد السنوي",
+                                                lines = lines
+                                            )
+                                        }
+
+                                        exportingId = -1
+
+                                        exportMessage = if (file != null) {
+                                            "تم إنشاء التقرير بنجاح:\n${file.absolutePath}"
+                                        } else {
+                                            "تعذر إنشاء ملف PDF"
+                                        }
+                                    }
+                                },
+                                enabled = exportingId != report.inventory.id,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+
+                                Text(
+                                    if (exportingId == report.inventory.id) {
+                                        "جارٍ إنشاء التقرير..."
+                                    } else {
+                                        "تصدير تقرير PDF"
+                                    }
+                                )
+                            }
+
+                            if (exportMessage.isNotBlank()) {
+
+                                Spacer(modifier = Modifier.height(8.dp))
+
+                                Text(
+                                    text = exportMessage,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -176,31 +288,37 @@ Column(
     }
 }
 
-}
-
 @Composable
 private fun ReportRow(
-title: String,
-value: String
+    title: String,
+    value: String
 ) {
-Row(
-modifier = Modifier
-.fillMaxWidth()
-.padding(vertical = 4.dp),
-horizontalArrangement = Arrangement.SpaceBetween
-) {
-Text(title)
-Text(
-text = value,
-style = MaterialTheme.typography.titleMedium
-)
-}
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+
+        Text(title)
+
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium
+        )
+    }
 }
 
 private fun formatQuantity(value: Double): String {
-return if (value % 1.0 == 0.0) {
-value.toLong().toString()
-} else {
-String.format(java.util.Locale.getDefault(), "%.2f", value)
-}
+
+    return if (value % 1.0 == 0.0) {
+        value.toLong().toString()
+    } else {
+        String.format(
+            java.util.Locale.getDefault(),
+            "%.2f",
+            value
+        )
+    }
 }
