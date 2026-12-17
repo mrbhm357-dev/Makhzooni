@@ -1,5 +1,6 @@
 package com.makhzooni.app.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -22,6 +23,7 @@ data class InventoryCountItem(
     val actualQuantity: Double,
 
     // هل تم عد المنتج فعلياً؟
+    @ColumnInfo(defaultValue = "1")
     val isCounted: Boolean = false,
 
     // ملاحظات خاصة بالمنتج
