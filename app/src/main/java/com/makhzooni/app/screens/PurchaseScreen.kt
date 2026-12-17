@@ -28,6 +28,7 @@ fun PurchaseScreen() {
     val productDao = database.productDao()
     val purchaseDao = database.purchaseDao()
     val stockBatchDao = database.stockBatchDao()
+    val supplierDao = database.supplierDao()
 
     val products by productDao.getAllProducts()
         .collectAsState(initial = emptyList())
@@ -35,9 +36,15 @@ fun PurchaseScreen() {
     val purchases by purchaseDao.getAllPurchases()
         .collectAsState(initial = emptyList())
 
+    val suppliers by supplierDao.getAll()
+        .collectAsState(initial = emptyList())
+
     val scope = rememberCoroutineScope()
 
     var supplierName by remember { mutableStateOf("") }
+    var selectedSupplier by remember { mutableStateOf<Supplier?>(null) }
+    var showSupplierDialog by remember { mutableStateOf(false) }
+
     var paidText by remember { mutableStateOf("") }
     var discountText by remember { mutableStateOf("0") }
     var notes by remember { mutableStateOf("") }
@@ -57,8 +64,8 @@ fun PurchaseScreen() {
     var message by remember { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
 
-    val subtotal = cart.sumOf { item ->
-        item.quantity * item.price
+    val subtotal = cart.sumOf {
+        it.quantity * it.price
     }
 
     val discount = discountText.toDoubleOrNull() ?: 0.0
@@ -71,7 +78,6 @@ fun PurchaseScreen() {
         if (text.isBlank()) return null
 
         return try {
-
             val date = LocalDate.parse(
                 text.trim(),
                 DateTimeFormatter.ISO_LOCAL_DATE
@@ -93,23 +99,55 @@ fun PurchaseScreen() {
     ) {
 
         Text(
-            text = "إنشاء فاتورة مشتريات",
+            "إنشاء فاتورة مشتريات",
             style = MaterialTheme.typography.headlineSmall
         )
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        OutlinedTextField(
-            value = supplierName,
-            onValueChange = { supplierName = it },
-            label = { Text("اسم المورد") },
+        Button(
+            onClick = {
+                showSupplierDialog = true
+            },
             modifier = Modifier.fillMaxWidth()
-        )
+        ) {
+            Text(
+                selectedSupplier?.let {
+                    "المورد: ${it.name}"
+                } ?: "اختيار مورد مسجل"
+            )
+        }
+
+        if (selectedSupplier != null) {
+
+            Text("الهاتف: ${selectedSupplier?.phone}")
+            Text("الشركة: ${selectedSupplier?.companyName}")
+
+            TextButton(
+                onClick = {
+                    selectedSupplier = null
+                    supplierName = ""
+                }
+            ) {
+                Text("إلغاء اختيار المورد")
+            }
+
+        } else {
+
+            OutlinedTextField(
+                value = supplierName,
+                onValueChange = {
+                    supplierName = it
+                },
+                label = { Text("اسم المورد") },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
 
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = "المنتجات المتوفرة",
+            "المنتجات المتوفرة",
             style = MaterialTheme.typography.titleMedium
         )
 
@@ -135,13 +173,18 @@ fun PurchaseScreen() {
 
                                 cart = cart.map {
                                     if (it.productId == product.id) {
-                                        val newQuantity = it.quantity + 1
+
+                                        val newQuantity =
+                                            it.quantity + 1
 
                                         it.copy(
                                             quantity = newQuantity,
                                             total = newQuantity * it.price
                                         )
-                                    } else it
+
+                                    } else {
+                                        it
+                                    }
                                 }
 
                             } else {
@@ -167,12 +210,13 @@ fun PurchaseScreen() {
                         modifier = Modifier.padding(12.dp)
                     ) {
 
-                        Text(product.name)
+                        Text(
+                            product.name,
+                            style = MaterialTheme.typography.titleMedium
+                        )
 
                         Text("سعر الشراء: ${product.purchasePrice}")
-
                         Text("المخزون الحالي: ${product.quantity}")
-
                         Text("اضغط لإضافة المنتج")
                     }
                 }
@@ -182,7 +226,7 @@ fun PurchaseScreen() {
         HorizontalDivider()
 
         Text(
-            text = "المنتجات في الفاتورة",
+            "المنتجات في الفاتورة",
             style = MaterialTheme.typography.titleMedium
         )
 
@@ -195,7 +239,7 @@ fun PurchaseScreen() {
             ) {
 
                 Text(
-                    text = item.productName,
+                    item.productName,
                     style = MaterialTheme.typography.titleMedium
                 )
 
@@ -210,254 +254,12 @@ fun PurchaseScreen() {
 
                         OutlinedButton(
                             onClick = {
+
                                 cart = cart.mapNotNull {
 
                                     if (it.productId != item.productId) {
                                         it
                                     } else if (it.quantity > 1) {
+
                                         val newQuantity =
-                                            it.quantity - 1
-
-                                        it.copy(
-                                            quantity = newQuantity,
-                                            total = newQuantity * it.price
-                                        )
-                                    } else {
-                                        null
-                                    }
-                                }
-                            }
-                        ) {
-                            Text("-")
-                        }
-
-                        Spacer(modifier = Modifier.width(5.dp))
-
-                        OutlinedButton(
-                            onClick = {
-
-                                cart = cart.map {
-                                    if (it.productId == item.productId) {
-                                        val newQuantity =
-                                            it.quantity + 1
-
-                                        it.copy(
-                                            quantity = newQuantity,
-                                            total = newQuantity * it.price
-                                        )
-                                    } else it
-                                }
-                            }
-                        ) {
-                            Text("+")
-                        }
-                    }
-                }
-
-                OutlinedTextField(
-                    value = priceTexts[item.productId]
-                        ?: item.price.toString(),
-
-                    onValueChange = { value ->
-
-                        priceTexts[item.productId] = value
-
-                        val price = value.toDoubleOrNull()
-
-                        if (price != null && price >= 0) {
-
-                            cart = cart.map {
-                                if (it.productId == item.productId) {
-                                    it.copy(
-                                        price = price,
-                                        total = it.quantity * price
-                                    )
-                                } else it
-                            }
-                        }
-                    },
-
-                    label = { Text("سعر الوحدة") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                OutlinedTextField(
-                    value = expiryTexts[item.productId] ?: "",
-
-                    onValueChange = {
-                        expiryTexts[item.productId] = it
-                    },
-
-                    label = {
-                        Text("تاريخ الصلاحية (YYYY-MM-DD)")
-                    },
-
-                    placeholder = {
-                        Text("مثال: 2027-12-31")
-                    },
-
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Text("الإجمالي: ${item.quantity * item.price}")
-
-                TextButton(
-                    onClick = {
-
-                        cart = cart.filter {
-                            it.productId != item.productId
-                        }
-
-                        expiryTexts.remove(item.productId)
-                        priceTexts.remove(item.productId)
-                    }
-                ) {
-                    Text("حذف المنتج")
-                }
-            }
-
-            HorizontalDivider()
-        }
-
-        OutlinedTextField(
-            value = discountText,
-            onValueChange = { discountText = it },
-            label = { Text("الخصم") },
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        OutlinedTextField(
-            value = paidText,
-            onValueChange = { paidText = it },
-            label = { Text("المبلغ المدفوع") },
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        OutlinedTextField(
-            value = notes,
-            onValueChange = { notes = it },
-            label = { Text("ملاحظات") },
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Text("الإجمالي قبل الخصم: $subtotal")
-        Text("الخصم: $discount")
-        Text("الإجمالي النهائي: $total")
-        Text("المدفوع: $paid")
-        Text("المتبقي: $remaining")
-
-        if (message.isNotEmpty()) {
-
-            Text(
-                text = message,
-                color = MaterialTheme.colorScheme.primary
-            )
-        }
-
-        Button(
-            onClick = {
-
-                if (saving) return@Button
-
-                if (cart.isEmpty()) {
-                    message = "أضف منتجاً واحداً على الأقل"
-                    return@Button
-                }
-
-                if (supplierName.isBlank()) {
-                    message = "أدخل اسم المورد"
-                    return@Button
-                }
-
-                if (discount < 0 || discount > subtotal) {
-                    message = "قيمة الخصم غير صحيحة"
-                    return@Button
-                }
-
-                if (paidText.isNotBlank() &&
-                    (paidText.toDoubleOrNull() == null || paid < 0 || paid > total)
-                ) {
-                    message = "المبلغ المدفوع غير صحيح"
-                    return@Button
-                }
-
-                val invalidPrice = cart.any {
-                    val price = priceTexts[it.productId]
-                        ?.toDoubleOrNull()
-
-                    price == null || price < 0
-                }
-
-                if (invalidPrice) {
-                    message = "تأكد من أسعار المنتجات"
-                    return@Button
-                }
-
-                val invalidDate = cart.any {
-                    val date = expiryTexts[it.productId] ?: ""
-                    date.isNotBlank() && parseExpiryDate(date) == null
-                }
-
-                if (invalidDate) {
-                    message = "تأكد من كتابة تاريخ الصلاحية بصيغة YYYY-MM-DD"
-                    return@Button
-                }
-
-                saving = true
-                message = ""
-
-                scope.launch {
-
-                    try {
-
-                        database.withTransaction {
-
-                            val invoiceNumber =
-                                "PUR-${System.currentTimeMillis()}"
-
-                            val paymentStatus = when {
-                                paid >= total -> "مدفوع"
-                                paid > 0 -> "مدفوع جزئياً"
-                                else -> "غير مدفوع"
-                            }
-
-                            val purchase = Purchase(
-                                invoiceNumber = invoiceNumber,
-                                supplierName = supplierName.trim(),
-                                subtotal = subtotal,
-                                discount = discount,
-                                total = total,
-                                paid = paid,
-                                remaining = remaining,
-                                paymentStatus = paymentStatus,
-                                notes = notes
-                            )
-
-                            val purchaseId =
-                                purchaseDao.insertPurchase(purchase).toInt()
-
-                            val purchaseItems = cart.map { item ->
-
-                                val price =
-                                    priceTexts[item.productId]!!.toDouble()
-
-                                PurchaseItem(
-                                    purchaseId = purchaseId,
-                                    productId = item.productId,
-                                    productName = item.productName,
-                                    quantity = item.quantity,
-                                    price = price,
-                                    total = item.quantity * price,
-                                    expiryDate = parseExpiryDate(
-                                        expiryTexts[item.productId] ?: ""
-                                    )
-                                )
-                            }
-
-                            purchaseDao.insertPurchaseItems(
-                                purchaseItems
-                            )
-
-                            for (item in purchaseItems)
+                                            it.quantity -
