@@ -16,9 +16,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SaleItem::class,
         Purchase::class,
         PurchaseItem::class,
-        StockBatch::class
+        StockBatch::class,
+        InventoryCount::class,
+        InventoryCountItem::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -29,6 +31,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun saleDao(): SaleDao
     abstract fun purchaseDao(): PurchaseDao
     abstract fun stockBatchDao(): StockBatchDao
+
+    abstract fun inventoryCountDao(): InventoryCountDao
 
     companion object {
 
@@ -153,6 +157,35 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        // ترقية قاعدة البيانات من الإصدار 5 إلى 6
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+
+            override fun migrate(db: SupportSQLiteDatabase) {
+
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS inventory_counts (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        name TEXT NOT NULL,
+                        year INTEGER NOT NULL,
+                        notes TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL
+                    )
+                """)
+
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS inventory_count_items (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        inventoryCountId INTEGER NOT NULL,
+                        productId INTEGER NOT NULL,
+                        productName TEXT NOT NULL,
+                        systemQuantity REAL NOT NULL,
+                        actualQuantity REAL NOT NULL,
+                        notes TEXT NOT NULL
+                    )
+                """)
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
 
             return INSTANCE ?: synchronized(this) {
@@ -166,7 +199,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_1_2,
                         MIGRATION_2_3,
                         MIGRATION_3_4,
-                        MIGRATION_4_5
+                        MIGRATION_4_5,
+                        MIGRATION_5_6
                     )
                     .build()
 
