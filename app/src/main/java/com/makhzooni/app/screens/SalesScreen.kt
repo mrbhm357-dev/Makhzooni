@@ -28,6 +28,7 @@ fun SalesScreen() {
     val saleDao = database.saleDao()
     val stockBatchDao = database.stockBatchDao()
     val customerDao = database.customerDao()
+    val movementDao = database.stockMovementDao()
 
     val products by productDao.getAllProducts()
         .collectAsState(initial = emptyList())
@@ -451,6 +452,8 @@ fun SalesScreen() {
 
                             saleDao.insertSaleItems(savedItems)
 
+                            // خصم الكميات وتسجيل حركات المخزون
+
                             for (item in savedItems) {
 
                                 val product =
@@ -459,7 +462,21 @@ fun SalesScreen() {
                                             "تعذر العثور على المنتج"
                                         )
 
-                                var quantityToConsume = item.quantity
+                                val previousQuantity =
+                                    product.quantity
+
+                                if (
+                                    item.quantity <= 0 ||
+                                    item.quantity > previousQuantity
+                                ) {
+
+                                    throw IllegalStateException(
+                                        "الكمية المطلوبة غير متوفرة: ${product.name}"
+                                    )
+                                }
+
+                                var quantityToConsume =
+                                    item.quantity
 
                                 val batches =
                                     stockBatchDao.getBatchesForConsumption(
@@ -487,13 +504,39 @@ fun SalesScreen() {
                                     quantityToConsume -= consumed
                                 }
 
-                                productDao.update(
-                                    product.copy(
-                                        quantity =
-                                            product.quantity - item.quantity
+                                if (quantityToConsume > 0.000001) {
+
+                                    throw IllegalStateException(
+                                        "رصيد دفعات المنتج غير كافٍ: ${product.name}"
                                     )
+                                }
+
+                                val newQuantity =
+                                    previousQuantity - item.quantity
+
+                                val updatedProduct = product.copy(
+                                    quantity = newQuantity
+                                )
+
+                                val movement = StockMovement(
+                                    productId = item.productId,
+                                    productName = product.name,
+                                    movementType = "نقصان",
+                                    quantity = item.quantity,
+                                    previousQuantity = previousQuantity,
+                                    newQuantity = newQuantity,
+                                    notes = "خصم كمية من فاتورة مبيعات",
+                                    reference = invoiceNumber,
+                                    createdAt = now
+                                )
+
+                                movementDao.updateProductWithMovement(
+                                    product = updatedProduct,
+                                    movement = movement
                                 )
                             }
+
+                            // تحديث رصيد العميل
 
                             if (finalCustomer != null) {
 
@@ -519,7 +562,7 @@ fun SalesScreen() {
                         selectedCustomer = null
 
                         message =
-                            "تم حفظ فاتورة البيع وخصم المخزون وتحديث رصيد العميل بنجاح"
+                            "تم حفظ فاتورة البيع وخصم المخزون وتسجيل حركات النقصان بنجاح"
 
                     } catch (e: Exception) {
 
@@ -581,6 +624,8 @@ fun SalesScreen() {
             }
         }
     }
+
+    // نافذة اختيار العميل
 
     if (showCustomerDialog) {
 
