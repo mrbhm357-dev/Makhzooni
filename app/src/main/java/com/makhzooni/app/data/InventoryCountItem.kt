@@ -21,6 +21,9 @@ data class InventoryCountItem(
     // الكمية الفعلية بعد العد
     val actualQuantity: Double,
 
+    // هل تم عد المنتج فعلياً؟
+    val isCounted: Boolean = false,
+
     // ملاحظات خاصة بالمنتج
     val notes: String = ""
 ) {
