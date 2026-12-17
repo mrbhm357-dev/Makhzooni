@@ -18,6 +18,7 @@ import com.makhzooni.app.screens.ProductsScreen
 import com.makhzooni.app.screens.CustomersScreen
 import com.makhzooni.app.screens.SuppliersScreen
 import com.makhzooni.app.screens.SalesScreen
+import com.makhzooni.app.screens.PurchaseScreen
 
 class MainActivity : ComponentActivity() {
 
@@ -42,6 +43,7 @@ fun MakhzooniApp() {
     }
 
     MaterialTheme {
+
         CompositionLocalProvider(
             LocalLayoutDirection provides LayoutDirection.Rtl
         ) {
@@ -54,31 +56,29 @@ fun MakhzooniApp() {
                 when (currentScreen) {
 
                     "home" -> HomeScreen(
-                        onNavigate = { currentScreen = it }
+                        onNavigate = {
+                            currentScreen = it
+                        }
                     )
 
-                    "products" -> ProductsScreen(
-                        onBack = { currentScreen = "home" }
-                    )
+                    "products" -> ProductsScreen()
 
-                    "customers" -> CustomersScreen(
-                        onBack = { currentScreen = "home" }
-                    )
+                    "customers" -> CustomersScreen()
 
-                    "suppliers" -> SuppliersScreen(
-                        onBack = { currentScreen = "home" }
-                    )
+                    "suppliers" -> SuppliersScreen()
 
                     "sales" -> SalesScreen()
 
-                    "purchases" -> FeatureScreen(
-                        title = "المشتريات",
-                        onBack = { currentScreen = "home" }
-                    )
+                    "purchases" -> PurchaseScreen()
 
                     "reports" -> FeatureScreen(
-                        title = "التقارير",
-                        onBack = { currentScreen = "home" }
+                        title = "التقارير"
+                    )
+
+                    else -> HomeScreen(
+                        onNavigate = {
+                            currentScreen = it
+                        }
                     )
                 }
             }
@@ -87,7 +87,9 @@ fun MakhzooniApp() {
 }
 
 @Composable
-fun HomeScreen(onNavigate: (String) -> Unit) {
+fun HomeScreen(
+    onNavigate: (String) -> Unit
+) {
 
     Column(
         modifier = Modifier
@@ -146,14 +148,14 @@ fun HomeButton(
             .fillMaxWidth()
             .padding(vertical = 5.dp)
     ) {
+
         Text(title)
     }
 }
 
 @Composable
 fun FeatureScreen(
-    title: String,
-    onBack: () -> Unit
+    title: String
 ) {
 
     Column(
@@ -172,11 +174,5 @@ fun FeatureScreen(
         Spacer(modifier = Modifier.height(20.dp))
 
         Text("هذه الميزة قيد التطوير")
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        Button(onClick = onBack) {
-            Text("العودة للرئيسية")
-        }
     }
 }
