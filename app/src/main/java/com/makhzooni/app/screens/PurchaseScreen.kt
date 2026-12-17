@@ -31,6 +31,7 @@ fun PurchaseScreen() {
     val purchaseDao = database.purchaseDao()
     val stockBatchDao = database.stockBatchDao()
     val supplierDao = database.supplierDao()
+    val movementDao = database.stockMovementDao()
 
     val products by productDao.getAllProducts()
         .collectAsState(initial = emptyList())
@@ -44,6 +45,7 @@ fun PurchaseScreen() {
     val scope = rememberCoroutineScope()
 
     var supplierName by remember { mutableStateOf("") }
+
     var selectedSupplier by remember {
         mutableStateOf<Supplier?>(null)
     }
@@ -609,7 +611,7 @@ fun PurchaseScreen() {
 
                             purchaseDao.insertPurchaseItems(savedItems)
 
-                            // إنشاء دفعات المخزون وتحديث كمية المنتج مرة واحدة
+                            // إنشاء دفعات المخزون وتسجيل حركة الزيادة
 
                             for (item in savedItems) {
 
@@ -618,6 +620,12 @@ fun PurchaseScreen() {
                                         ?: throw IllegalStateException(
                                             "المنتج غير موجود: ${item.productName}"
                                         )
+
+                                val previousQuantity =
+                                    product.quantity
+
+                                val newQuantity =
+                                    previousQuantity + item.quantity
 
                                 stockBatchDao.insert(
                                     StockBatch(
@@ -629,12 +637,26 @@ fun PurchaseScreen() {
                                     )
                                 )
 
-                                productDao.update(
-                                    product.copy(
-                                        quantity =
-                                            product.quantity + item.quantity,
-                                        purchasePrice = item.price
-                                    )
+                                val updatedProduct = product.copy(
+                                    quantity = newQuantity,
+                                    purchasePrice = item.price
+                                )
+
+                                val movement = StockMovement(
+                                    productId = item.productId,
+                                    productName = product.name,
+                                    movementType = "زيادة",
+                                    quantity = item.quantity,
+                                    previousQuantity = previousQuantity,
+                                    newQuantity = newQuantity,
+                                    notes = "إضافة كمية من فاتورة مشتريات",
+                                    reference = invoiceNumber,
+                                    createdAt = now
+                                )
+
+                                movementDao.updateProductWithMovement(
+                                    product = updatedProduct,
+                                    movement = movement
                                 )
                             }
 
@@ -664,7 +686,8 @@ fun PurchaseScreen() {
                         priceTexts.clear()
                         expiryTexts.clear()
 
-                        message = "تم حفظ فاتورة المشتريات وتحديث المخزون ورصيد المورد بنجاح"
+                        message =
+                            "تم حفظ فاتورة المشتريات وتحديث المخزون وتسجيل حركات الزيادة بنجاح"
 
                     } catch (e: Exception) {
 
