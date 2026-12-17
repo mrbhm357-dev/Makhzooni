@@ -1,6 +1,7 @@
 package com.makhzooni.app.backup
 
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import com.makhzooni.app.data.AppDatabase
 import java.io.File
 import java.io.FileInputStream
@@ -8,66 +9,267 @@ import java.io.FileOutputStream
 
 object BackupManager {
 
-fun createBackup(context: Context): File? {
+    private const val DATABASE_NAME = "makhzooni_database"
+    private const val DATABASE_VERSION = 6
 
-    return try {
+    // إنشاء نسخة احتياطية
+    fun createBackup(context: Context): File? {
 
-        val database = AppDatabase.getDatabase(context)
+        return try {
 
-        // التأكد من كتابة التغييرات الموجودة في WAL
-        val sqliteDatabase = database.openHelper.writableDatabase
+            val database = AppDatabase.getDatabase(context)
 
-        sqliteDatabase.query(
-            "PRAGMA wal_checkpoint(TRUNCATE)"
-        ).use { cursor ->
-            if (cursor.moveToFirst()) {
-                val busy = cursor.getInt(0)
+            // مزامنة بيانات SQLite قبل النسخ
+            database.openHelper.writableDatabase
+                .query("PRAGMA wal_checkpoint(TRUNCATE)")
+                .use { cursor ->
 
-                if (busy != 0) {
+                    if (cursor.moveToFirst()) {
+                        if (cursor.getInt(0) != 0) {
+                            return null
+                        }
+                    }
+                }
+
+            // إغلاق قاعدة البيانات قبل نسخ الملف
+            AppDatabase.closeDatabase()
+
+            val databaseFile = context.getDatabasePath(DATABASE_NAME)
+
+            if (!databaseFile.exists()) {
+                return null
+            }
+
+            val backupDirectory = File(
+                context.getExternalFilesDir(null),
+                "MakhzooniBackups"
+            )
+
+            if (!backupDirectory.exists()) {
+                if (!backupDirectory.mkdirs()) {
                     return null
                 }
             }
-        }
 
-        val databaseFile = context.getDatabasePath(
-            "makhzooni_database"
-        )
+            val backupFile = File(
+                backupDirectory,
+                "makhzooni_backup_${System.currentTimeMillis()}.db"
+            )
 
-        if (!databaseFile.exists()) {
-            return null
-        }
+            copyFile(databaseFile, backupFile)
 
-        val backupDirectory = File(
-            context.getExternalFilesDir(null),
-            "MakhzooniBackups"
-        )
-
-        if (!backupDirectory.exists()) {
-            if (!backupDirectory.mkdirs()) {
-                return null
+            if (isValidBackup(backupFile)) {
+                backupFile
+            } else {
+                backupFile.delete()
+                null
             }
+
+        } catch (exception: Exception) {
+            null
+        }
+    }
+
+    // استعادة نسخة احتياطية
+    fun restoreBackup(
+        context: Context,
+        backupFile: File
+    ): Boolean {
+
+        var temporaryFile: File? = null
+        var oldDatabaseFile: File? = null
+
+        try {
+
+            // التأكد من وجود النسخة
+            if (!backupFile.exists()) {
+                return false
+            }
+
+            // التأكد من سلامة قاعدة البيانات وإصدارها
+            if (!isValidBackup(backupFile)) {
+                return false
+            }
+
+            val databaseFile = context.getDatabasePath(
+                DATABASE_NAME
+            )
+
+            val directory = databaseFile.parentFile
+                ?: return false
+
+            if (!directory.exists()) {
+                directory.mkdirs()
+            }
+
+            // إنشاء نسخة مؤقتة
+            temporaryFile = File(
+                directory,
+                "$DATABASE_NAME.restore"
+            )
+
+            copyFile(backupFile, temporaryFile)
+
+            if (!isValidBackup(temporaryFile)) {
+                temporaryFile.delete()
+                return false
+            }
+
+            // إنشاء نسخة احتياطية من البيانات الحالية
+            val currentBackup = createBackup(context)
+
+            if (currentBackup == null) {
+                temporaryFile.delete()
+                return false
+            }
+
+            // إغلاق قاعدة البيانات
+            AppDatabase.closeDatabase()
+
+            // إزالة ملفات SQLite المؤقتة بعد الإغلاق
+            deleteDatabaseSideFiles(databaseFile)
+
+            // الاحتفاظ بالقاعدة الحالية للرجوع إليها عند الفشل
+            if (databaseFile.exists()) {
+
+                oldDatabaseFile = File(
+                    directory,
+                    "$DATABASE_NAME.old"
+                )
+
+                oldDatabaseFile.delete()
+
+                if (!databaseFile.renameTo(oldDatabaseFile)) {
+                    temporaryFile.delete()
+                    return false
+                }
+            }
+
+            // وضع قاعدة البيانات المستعادة
+            if (!temporaryFile.renameTo(databaseFile)) {
+
+                oldDatabaseFile?.renameTo(databaseFile)
+
+                return false
+            }
+
+            // التأكد من سلامة الملف بعد الاستعادة
+            if (!isValidBackup(databaseFile)) {
+
+                databaseFile.delete()
+
+                oldDatabaseFile?.renameTo(databaseFile)
+
+                return false
+            }
+
+            // حذف النسخة القديمة بعد نجاح الاستعادة
+            oldDatabaseFile?.delete()
+
+            AppDatabase.closeDatabase()
+
+            true
+
+        } catch (exception: Exception) {
+
+            val databaseFile = context.getDatabasePath(
+                DATABASE_NAME
+            )
+
+            // محاولة الرجوع للقاعدة السابقة عند الفشل
+            if (oldDatabaseFile?.exists() == true) {
+
+                databaseFile.delete()
+
+                oldDatabaseFile.renameTo(databaseFile)
+            }
+
+            false
+
+        } finally {
+
+            temporaryFile?.delete()
+
+            AppDatabase.closeDatabase()
+        }
+    }
+
+    // التحقق من سلامة النسخة الاحتياطية
+    private fun isValidBackup(file: File): Boolean {
+
+        if (!file.exists() || file.length() == 0L) {
+            return false
         }
 
-        val backupFile = File(
-            backupDirectory,
-            "makhzooni_backup_${System.currentTimeMillis()}.db"
-        )
+        var database: SQLiteDatabase? = null
 
-        FileInputStream(databaseFile).use { input ->
+        return try {
 
-            FileOutputStream(backupFile).use { output ->
+            database = SQLiteDatabase.openDatabase(
+                file.absolutePath,
+                null,
+                SQLiteDatabase.OPEN_READONLY
+            )
+
+            var integrityOk = false
+            var version = -1
+
+            database.rawQuery(
+                "PRAGMA integrity_check",
+                null
+            ).use { cursor ->
+
+                if (cursor.moveToFirst()) {
+                    integrityOk = cursor.getString(0) == "ok"
+                }
+            }
+
+            database.rawQuery(
+                "PRAGMA user_version",
+                null
+            ).use { cursor ->
+
+                if (cursor.moveToFirst()) {
+                    version = cursor.getInt(0)
+                }
+            }
+
+            integrityOk && version == DATABASE_VERSION
+
+        } catch (exception: Exception) {
+
+            false
+
+        } finally {
+
+            database?.close()
+        }
+    }
+
+    // نسخ ملف
+    private fun copyFile(
+        source: File,
+        destination: File
+    ) {
+
+        FileInputStream(source).use { input ->
+
+            FileOutputStream(destination).use { output ->
 
                 input.copyTo(output)
+
                 output.fd.sync()
             }
         }
-
-        backupFile
-
-    } catch (exception: Exception) {
-
-        null
     }
-}
 
+    // حذف ملفات WAL وSHM وJournal
+    private fun deleteDatabaseSideFiles(databaseFile: File) {
+
+        File(databaseFile.absolutePath + "-wal").delete()
+
+        File(databaseFile.absolutePath + "-shm").delete()
+
+        File(databaseFile.absolutePath + "-journal").delete()
+    }
 }
