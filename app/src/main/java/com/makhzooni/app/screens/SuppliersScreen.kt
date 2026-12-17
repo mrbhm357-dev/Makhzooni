@@ -1,5 +1,6 @@
 package com.makhzooni.app.screens
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -31,9 +32,11 @@ fun SuppliersScreen(
 
     var search by remember { mutableStateOf("") }
     var showDialog by remember { mutableStateOf(false) }
+
     var selectedSupplier by remember {
         mutableStateOf<Supplier?>(null)
     }
+
     var supplierToDelete by remember {
         mutableStateOf<Supplier?>(null)
     }
@@ -103,8 +106,6 @@ fun SuppliersScreen(
             Text("عدد الموردين: ${suppliers.size}")
 
             Spacer(modifier = Modifier.height(12.dp))
-
-            // ملخص أرصدة الموردين
 
             Card(
                 modifier = Modifier.fillMaxWidth()
@@ -253,13 +254,36 @@ fun SuppliersScreen(
 
                 scope.launch {
 
-                    if (selectedSupplier == null) {
+                    try {
 
-                        dao.insert(supplier)
+                        if (selectedSupplier == null) {
 
-                    } else {
+                            dao.insert(supplier)
 
-                        dao.update(supplier)
+                            Toast.makeText(
+                                context,
+                                "تمت إضافة المورد بنجاح",
+                                Toast.LENGTH_SHORT
+                            ).show()
+
+                        } else {
+
+                            dao.update(supplier)
+
+                            Toast.makeText(
+                                context,
+                                "تم تعديل بيانات المورد",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+
+                    } catch (e: Exception) {
+
+                        Toast.makeText(
+                            context,
+                            e.message ?: "حدث خطأ أثناء الحفظ",
+                            Toast.LENGTH_LONG
+                        ).show()
                     }
                 }
 
@@ -283,11 +307,44 @@ fun SuppliersScreen(
                 Text("هل تريد حذف ${supplier.name}؟")
             },
             confirmButton = {
+
                 TextButton(
                     onClick = {
 
                         scope.launch {
-                            dao.delete(supplier)
+
+                            try {
+
+                                val purchaseCount =
+                                    dao.getPurchaseCount(supplier.id)
+
+                                if (purchaseCount > 0) {
+
+                                    Toast.makeText(
+                                        context,
+                                        "لا يمكن حذف المورد لأنه مرتبط بـ $purchaseCount فاتورة مشتريات",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+
+                                } else {
+
+                                    dao.delete(supplier)
+
+                                    Toast.makeText(
+                                        context,
+                                        "تم حذف المورد بنجاح",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+
+                            } catch (e: Exception) {
+
+                                Toast.makeText(
+                                    context,
+                                    e.message ?: "تعذر حذف المورد",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
                         }
 
                         supplierToDelete = null
@@ -297,6 +354,7 @@ fun SuppliersScreen(
                 }
             },
             dismissButton = {
+
                 TextButton(
                     onClick = {
                         supplierToDelete = null
