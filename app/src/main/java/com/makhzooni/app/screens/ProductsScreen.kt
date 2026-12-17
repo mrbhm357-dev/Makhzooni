@@ -14,6 +14,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.makhzooni.app.data.AppDatabase
 import com.makhzooni.app.data.Product
+import com.makhzooni.app.data.StockMovement
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
@@ -32,6 +33,7 @@ fun ProductsScreen(
 
     val dao = database.productDao()
     val batchDao = database.stockBatchDao()
+    val movementDao = database.stockMovementDao()
 
     val products by dao.getAllProducts()
         .collectAsState(initial = emptyList())
@@ -172,12 +174,55 @@ fun ProductsScreen(
 
                         try {
 
-                            if (selectedProduct == null) {
+                            val oldProduct = selectedProduct
+
+                            if (oldProduct == null) {
+
                                 dao.insertProduct(product)
+
                                 message = "تمت إضافة المنتج بنجاح."
+
                             } else {
-                                dao.updateProduct(product)
-                                message = "تم تعديل المنتج بنجاح."
+
+                                val movement =
+                                    if (oldProduct.quantity != product.quantity) {
+
+                                        val difference = kotlin.math.abs(
+                                            product.quantity - oldProduct.quantity
+                                        )
+
+                                        StockMovement(
+                                            productId = product.id,
+                                            productName = product.name,
+                                            movementType = if (
+                                                product.quantity > oldProduct.quantity
+                                            ) {
+                                                "زيادة"
+                                            } else {
+                                                "نقصان"
+                                            },
+                                            quantity = difference,
+                                            previousQuantity = oldProduct.quantity,
+                                            newQuantity = product.quantity,
+                                            notes = "تعديل الكمية يدوياً",
+                                            reference = "إدارة المنتجات",
+                                            createdAt = System.currentTimeMillis()
+                                        )
+
+                                    } else {
+                                        null
+                                    }
+
+                                movementDao.updateProductWithMovement(
+                                    product = product,
+                                    movement = movement
+                                )
+
+                                message = if (movement != null) {
+                                    "تم تعديل المنتج وتسجيل حركة المخزون بنجاح."
+                                } else {
+                                    "تم تعديل المنتج بنجاح."
+                                }
                             }
 
                             showDialog = false
@@ -375,8 +420,6 @@ fun ProductCard(
                 )
             }
 
-            // هذا التاريخ قديم ومحفوظ في جدول المنتجات.
-            // متابعة الصلاحية الفعلية تتم من خلال الدفعات.
             product.expiryDate?.let { timestamp ->
 
                 val date = LocalDate.ofInstant(
