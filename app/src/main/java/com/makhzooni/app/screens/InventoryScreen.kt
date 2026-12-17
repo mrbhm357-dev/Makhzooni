@@ -14,9 +14,14 @@ import com.makhzooni.app.data.AppDatabase
 import com.makhzooni.app.data.InventoryCount
 import kotlinx.coroutines.launch
 import java.util.Calendar
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
-fun InventoryScreen() {
+fun InventoryScreen(
+    onOpenInventory: (Int) -> Unit
+) {
 
     val context = LocalContext.current
 
@@ -72,9 +77,7 @@ fun InventoryScreen() {
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        Text(
-            "إدارة سجلات الجرد السنوية"
-        )
+        Text("إدارة سجلات الجرد السنوية")
 
         Spacer(modifier = Modifier.height(16.dp))
 
@@ -88,7 +91,6 @@ fun InventoryScreen() {
             },
             modifier = Modifier.fillMaxWidth()
         ) {
-
             Text("إنشاء جرد جديد")
         }
 
@@ -103,9 +105,7 @@ fun InventoryScreen() {
 
         if (inventories.isEmpty()) {
 
-            Text(
-                "لا توجد سجلات جرد حتى الآن"
-            )
+            Text("لا توجد سجلات جرد حتى الآن")
 
         } else {
 
@@ -122,6 +122,9 @@ fun InventoryScreen() {
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 5.dp)
+                            .clickable {
+                                onOpenInventory(inventory.id)
+                            }
                     ) {
 
                         Column(
@@ -137,21 +140,23 @@ fun InventoryScreen() {
 
                             Text(
                                 "التاريخ: ${
-                                    java.text.SimpleDateFormat(
+                                    SimpleDateFormat(
                                         "yyyy/MM/dd",
-                                        java.util.Locale.getDefault()
-                                    ).format(
-                                        java.util.Date(inventory.createdAt)
-                                    )
+                                        Locale.getDefault()
+                                    ).format(Date(inventory.createdAt))
                                 }"
                             )
 
                             if (inventory.notes.isNotBlank()) {
-
-                                Text(
-                                    "ملاحظات: ${inventory.notes}"
-                                )
+                                Text("ملاحظات: ${inventory.notes}")
                             }
+
+                            Spacer(modifier = Modifier.height(6.dp))
+
+                            Text(
+                                "اضغط لفتح تفاصيل الجرد",
+                                color = MaterialTheme.colorScheme.primary
+                            )
                         }
                     }
                 }
@@ -295,7 +300,6 @@ fun InventoryScreen() {
                         showDialog = false
                     }
                 ) {
-
                     Text("إلغاء")
                 }
             }
