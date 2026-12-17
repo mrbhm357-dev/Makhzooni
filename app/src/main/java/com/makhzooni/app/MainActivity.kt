@@ -3,6 +3,7 @@ package com.makhzooni.app
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -23,54 +24,146 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun MakhzooniApp() {
+
+    var currentScreen by remember {
+        mutableStateOf("home")
+    }
+
+    BackHandler(enabled = currentScreen != "home") {
+        currentScreen = "home"
+    }
+
     MaterialTheme {
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                Text(
-                    text = "مخزوني",
-                    fontSize = 32.sp
+            when (currentScreen) {
+
+                "home" -> HomeScreen(
+                    onNavigate = { currentScreen = it }
                 )
 
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Text(
-                    text = "نظام إدارة المخزون والصلاحية",
-                    fontSize = 18.sp
+                "products" -> FeatureScreen(
+                    title = "إدارة المنتجات",
+                    description = "إضافة المنتجات وتعديلها وحذفها",
+                    onBack = { currentScreen = "home" }
                 )
 
-                Spacer(modifier = Modifier.height(24.dp))
+                "sales" -> FeatureScreen(
+                    title = "المبيعات",
+                    description = "إدارة عمليات البيع والفواتير",
+                    onBack = { currentScreen = "home" }
+                )
 
-                Button(onClick = {}) {
-                    Text("إدارة المنتجات")
-                }
+                "purchases" -> FeatureScreen(
+                    title = "المشتريات",
+                    description = "إدارة المشتريات والموردين",
+                    onBack = { currentScreen = "home" }
+                )
 
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Button(onClick = {}) {
-                    Text("المبيعات")
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Button(onClick = {}) {
-                    Text("المشتريات")
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Button(onClick = {}) {
-                    Text("تقارير المخزون")
-                }
+                "reports" -> FeatureScreen(
+                    title = "تقارير المخزون",
+                    description = "عرض تقارير المنتجات والكميات والصلاحية",
+                    onBack = { currentScreen = "home" }
+                )
             }
+        }
+    }
+}
+
+@Composable
+fun HomeScreen(
+    onNavigate: (String) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+
+        Text(
+            text = "مخزوني",
+            fontSize = 32.sp
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Text(
+            text = "نظام إدارة المخزون والصلاحية",
+            fontSize = 18.sp
+        )
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        Button(
+            onClick = { onNavigate("products") },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("إدارة المنتجات")
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Button(
+            onClick = { onNavigate("sales") },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("المبيعات")
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Button(
+            onClick = { onNavigate("purchases") },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("المشتريات")
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Button(
+            onClick = { onNavigate("reports") },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("تقارير المخزون")
+        }
+    }
+}
+
+@Composable
+fun FeatureScreen(
+    title: String,
+    description: String,
+    onBack: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+
+        Text(
+            text = title,
+            fontSize = 28.sp
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Text(
+            text = description,
+            fontSize = 18.sp
+        )
+
+        Spacer(modifier = Modifier.height(32.dp))
+
+        Button(onClick = onBack) {
+            Text("العودة للرئيسية")
         }
     }
 }
