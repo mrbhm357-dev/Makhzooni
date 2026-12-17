@@ -46,6 +46,9 @@ fun ProductsScreen(
     var selectedProduct by remember { mutableStateOf<Product?>(null) }
     var deleteProduct by remember { mutableStateOf<Product?>(null) }
 
+    var deleteMessage by remember { mutableStateOf<String?>(null) }
+    var isCheckingDelete by remember { mutableStateOf(false) }
+
     val batchQuantityMap = remember(batchTotals) {
         batchTotals.associate {
             it.productId to it.totalQuantity
@@ -170,11 +173,39 @@ fun ProductsScreen(
         )
     }
 
+    // رسالة منع الحذف أو نتيجة العملية
+    deleteMessage?.let { message ->
+
+        AlertDialog(
+            onDismissRequest = {
+                deleteMessage = null
+            },
+            title = {
+                Text("تنبيه")
+            },
+            text = {
+                Text(message)
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        deleteMessage = null
+                    }
+                ) {
+                    Text("حسناً")
+                }
+            }
+        )
+    }
+
+    // تأكيد حذف المنتج
     deleteProduct?.let { product ->
 
         AlertDialog(
             onDismissRequest = {
-                deleteProduct = null
+                if (!isCheckingDelete) {
+                    deleteProduct = null
+                }
             },
             title = {
                 Text("حذف المنتج")
@@ -185,21 +216,57 @@ fun ProductsScreen(
             confirmButton = {
 
                 TextButton(
+                    enabled = !isCheckingDelete,
                     onClick = {
 
-                        scope.launch {
-                            dao.deleteProduct(product)
-                        }
+                        if (!isCheckingDelete) {
 
-                        deleteProduct = null
+                            scope.launch {
+
+                                isCheckingDelete = true
+
+                                try {
+
+                                    val batchCount =
+                                        batchDao.getBatchCountByProduct(product.id)
+
+                                    if (batchCount > 0) {
+
+                                        deleteMessage =
+                                            "لا يمكن حذف هذا المنتج لأنه مرتبط بـ $batchCount دفعة مسجلة.\n\n" +
+                                            "يجب التعامل مع الدفعات أولاً حتى لا نفقد بيانات المخزون."
+
+                                    } else {
+
+                                        dao.deleteProduct(product)
+
+                                        deleteMessage =
+                                            "تم حذف المنتج بنجاح."
+                                    }
+
+                                } catch (e: Exception) {
+
+                                    deleteMessage =
+                                        "تعذر حذف المنتج بسبب خطأ:\n${e.message ?: "خطأ غير معروف"}"
+
+                                } finally {
+
+                                    isCheckingDelete = false
+                                    deleteProduct = null
+                                }
+                            }
+                        }
                     }
                 ) {
-                    Text("حذف")
+                    Text(
+                        if (isCheckingDelete) "جارٍ التحقق..." else "حذف"
+                    )
                 }
             },
             dismissButton = {
 
                 TextButton(
+                    enabled = !isCheckingDelete,
                     onClick = {
                         deleteProduct = null
                     }
