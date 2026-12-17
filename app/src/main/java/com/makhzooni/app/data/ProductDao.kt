@@ -21,6 +21,14 @@ interface ProductDao {
     @Query("SELECT * FROM products WHERE id = :id LIMIT 1")
     suspend fun getProductById(id: Int): Product?
 
+    // البحث عن منتج باستخدام الباركود
+    @Query("""
+        SELECT * FROM products
+        WHERE TRIM(barcode) = TRIM(:barcode)
+        LIMIT 1
+    """)
+    suspend fun getProductByBarcode(barcode: String): Product?
+
     @Query("""
         SELECT * FROM products
         WHERE name LIKE '%' || :search || '%'
