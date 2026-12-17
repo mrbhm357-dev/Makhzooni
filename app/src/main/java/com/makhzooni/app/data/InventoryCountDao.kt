@@ -51,11 +51,47 @@ interface InventoryCountDao {
         year: Int
     ): Flow<List<InventoryCount>>
 
-    // إضافة تفاصيل المنتجات إلى الجرد
+    // إضافة التفاصيل داخلياً
     @Insert
-    suspend fun insertItems(
+    suspend fun insertItemsInternal(
         items: List<InventoryCountItem>
     )
+
+    // إضافة المنتجات مع منع التكرار داخل الجرد نفسه
+    @Transaction
+    suspend fun insertItems(
+        items: List<InventoryCountItem>
+    ) {
+
+        if (items.isEmpty()) return
+
+        val inventoryCountId = items.first().inventoryCountId
+
+        // التأكد من أن العناصر تخص سجل الجرد نفسه
+        if (items.any {
+            it.inventoryCountId != inventoryCountId
+        }) {
+            throw IllegalArgumentException(
+                "يجب أن تنتمي المنتجات إلى سجل جرد واحد"
+            )
+        }
+
+        // المنتجات الموجودة مسبقاً في هذا الجرد
+        val existingItems = getItemsOnce(inventoryCountId)
+
+        val existingIds = existingItems
+            .map { it.productId }
+            .toSet()
+
+        // إزالة المنتجات المكررة من القائمة الجديدة
+        val newItems = items
+            .distinctBy { it.productId }
+            .filter { it.productId !in existingIds }
+
+        if (newItems.isNotEmpty()) {
+            insertItemsInternal(newItems)
+        }
+    }
 
     // تعديل تفاصيل منتج في الجرد
     @Update
