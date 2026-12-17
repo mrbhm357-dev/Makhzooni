@@ -6,10 +6,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.makhzooni.app.security.ActivationManager
 
 @Composable
 fun ActivationScreen(
@@ -17,9 +21,19 @@ fun ActivationScreen(
     isLoading: Boolean = false,
     errorMessage: String? = null
 ) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+
+    val deviceId = remember {
+        ActivationManager.getDeviceId(context)
+    }
 
     var licenseCode by remember {
         mutableStateOf("")
+    }
+
+    var copied by remember {
+        mutableStateOf(false)
     }
 
     Column(
@@ -29,7 +43,6 @@ fun ActivationScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-
         Text(
             text = "مخزوني",
             style = MaterialTheme.typography.headlineLarge,
@@ -47,12 +60,41 @@ fun ActivationScreen(
         Spacer(modifier = Modifier.height(12.dp))
 
         Text(
-            text = "أدخل بيانات الترخيص التي حصلت عليها لتفعيل نسختك من تطبيق مخزوني.",
-            textAlign = TextAlign.Center,
-            style = MaterialTheme.typography.bodyMedium
+            text = "أرسل معرّف جهازك إلى الجهة المصدرة للتراخيص للحصول على رمز التفعيل.",
+            textAlign = TextAlign.Center
         )
 
-        Spacer(modifier = Modifier.height(28.dp))
+        Spacer(modifier = Modifier.height(20.dp))
+
+        Text(
+            text = "معرّف هذا الجهاز",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        OutlinedTextField(
+            value = deviceId,
+            onValueChange = {},
+            modifier = Modifier.fillMaxWidth(),
+            readOnly = true,
+            singleLine = true
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        OutlinedButton(
+            onClick = {
+                clipboard.setText(AnnotatedString(deviceId))
+                copied = true
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(if (copied) "تم نسخ معرّف الجهاز" else "نسخ معرّف الجهاز")
+        }
+
+        Spacer(modifier = Modifier.height(24.dp))
 
         OutlinedTextField(
             value = licenseCode,
@@ -61,10 +103,7 @@ fun ActivationScreen(
             },
             modifier = Modifier.fillMaxWidth(),
             label = {
-                Text("رمز أو بيانات التفعيل")
-            },
-            placeholder = {
-                Text("أدخل بيانات الترخيص هنا")
+                Text("بيانات الترخيص")
             },
             minLines = 3,
             maxLines = 6,
@@ -75,7 +114,6 @@ fun ActivationScreen(
         )
 
         if (errorMessage != null) {
-
             Spacer(modifier = Modifier.height(12.dp))
 
             Text(
@@ -85,7 +123,7 @@ fun ActivationScreen(
             )
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(20.dp))
 
         Button(
             onClick = {
@@ -96,7 +134,6 @@ fun ActivationScreen(
                 .height(52.dp),
             enabled = licenseCode.isNotBlank() && !isLoading
         ) {
-
             if (isLoading) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(22.dp),
@@ -107,13 +144,5 @@ fun ActivationScreen(
                 Text("تفعيل التطبيق")
             }
         }
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        Text(
-            text = "يحتاج التفعيل إلى ترخيص صالح صادر لتطبيق مخزوني.",
-            style = MaterialTheme.typography.bodySmall,
-            textAlign = TextAlign.Center
-        )
     }
 }
