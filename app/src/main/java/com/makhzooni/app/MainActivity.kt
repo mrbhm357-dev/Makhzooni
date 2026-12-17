@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.sp
 import com.makhzooni.app.screens.ProductsScreen
 import com.makhzooni.app.screens.InventoryScreen
 import com.makhzooni.app.screens.InventoryDetailsScreen
+import com.makhzooni.app.screens.ReportsScreen
 
 class MainActivity : ComponentActivity() {
 override fun onCreate(savedInstanceState: Bundle?) {
@@ -81,9 +82,7 @@ MaterialTheme {
                     }
                 }
 
-                "reports" -> FeatureScreen(
-                    title = "تقارير الجرد"
-                )
+                "reports" -> ReportsScreen()
 
                 else -> HomeScreen(
                     onNavigate = { currentScreen = it }
