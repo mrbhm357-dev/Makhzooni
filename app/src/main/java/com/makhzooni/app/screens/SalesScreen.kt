@@ -28,6 +28,7 @@ fun SalesScreen() {
     val productDao = database.productDao()
     val saleDao = database.saleDao()
     val stockBatchDao = database.stockBatchDao()
+    val customerDao = database.customerDao()
 
     val products by productDao.getAllProducts()
         .collectAsState(initial = emptyList())
@@ -35,9 +36,15 @@ fun SalesScreen() {
     val sales by saleDao.getAllSales()
         .collectAsState(initial = emptyList())
 
+    val customers by customerDao.getAll()
+        .collectAsState(initial = emptyList())
+
     val scope = rememberCoroutineScope()
 
     var customerName by remember { mutableStateOf("") }
+    var selectedCustomer by remember { mutableStateOf<Customer?>(null) }
+    var showCustomerDialog by remember { mutableStateOf(false) }
+
     var paidText by remember { mutableStateOf("") }
     var discountText by remember { mutableStateOf("0") }
 
@@ -60,23 +67,54 @@ fun SalesScreen() {
     ) {
 
         Text(
-            text = "إنشاء فاتورة بيع",
+            "إنشاء فاتورة بيع",
             style = MaterialTheme.typography.headlineSmall
         )
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        OutlinedTextField(
-            value = customerName,
-            onValueChange = { customerName = it },
-            label = { Text("اسم العميل") },
+        Button(
+            onClick = {
+                showCustomerDialog = true
+            },
             modifier = Modifier.fillMaxWidth()
-        )
+        ) {
+            Text(
+                selectedCustomer?.let {
+                    "العميل: ${it.name}"
+                } ?: "اختيار عميل مسجل"
+            )
+        }
+
+        if (selectedCustomer != null) {
+
+            Text(
+                "الهاتف: ${selectedCustomer?.phone}"
+            )
+
+            TextButton(
+                onClick = {
+                    selectedCustomer = null
+                    customerName = ""
+                }
+            ) {
+                Text("إلغاء اختيار العميل")
+            }
+
+        } else {
+
+            OutlinedTextField(
+                value = customerName,
+                onValueChange = { customerName = it },
+                label = { Text("اسم العميل (اختياري)") },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
 
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = "اختر المنتجات",
+            "اختر المنتجات",
             style = MaterialTheme.typography.titleMedium
         )
 
@@ -104,7 +142,7 @@ fun SalesScreen() {
                             if (currentQuantity + 1 > product.quantity) {
 
                                 message =
-                                    "الكمية المتوفرة غير كافية للمنتج: ${product.name}"
+                                    "الكمية المتوفرة غير كافية: ${product.name}"
 
                             } else {
 
@@ -148,7 +186,7 @@ fun SalesScreen() {
                     ) {
 
                         Text(
-                            text = product.name,
+                            product.name,
                             style = MaterialTheme.typography.titleMedium
                         )
 
@@ -164,10 +202,8 @@ fun SalesScreen() {
 
         HorizontalDivider()
 
-        Spacer(modifier = Modifier.height(8.dp))
-
         Text(
-            text = "المنتجات في الفاتورة",
+            "المنتجات في الفاتورة",
             style = MaterialTheme.typography.titleMedium
         )
 
@@ -189,28 +225,25 @@ fun SalesScreen() {
                     Column(
                         modifier = Modifier.weight(1f)
                     ) {
-
                         Text(item.productName)
-
-                        Text(
-                            "الكمية: ${item.quantity} × السعر: ${item.price}"
-                        )
+                        Text("الكمية: ${item.quantity}")
+                        Text("السعر: ${item.price}")
                     }
 
                     Text("${item.total}")
 
-                    Spacer(modifier = Modifier.width(8.dp))
-
-                    Text(
-                        text = "حذف",
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.clickable {
-
+                    TextButton(
+                        onClick = {
                             cart = cart.filter {
                                 it.productId != item.productId
                             }
                         }
-                    )
+                    ) {
+                        Text(
+                            "حذف",
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
                 }
             }
         }
@@ -231,19 +264,15 @@ fun SalesScreen() {
             modifier = Modifier.fillMaxWidth()
         )
 
-        Spacer(modifier = Modifier.height(8.dp))
-
         Text("الإجمالي قبل الخصم: $subtotal")
-
         Text("الخصم: $discount")
 
         Text(
-            text = "الإجمالي النهائي: $total",
+            "الإجمالي النهائي: $total",
             style = MaterialTheme.typography.titleMedium
         )
 
         Text("المدفوع: $paid")
-
         Text("المتبقي: $remaining")
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -260,63 +289,6 @@ fun SalesScreen() {
                             return@launch
                         }
 
-                        if (discountText.toDoubleOrNull() == null ||
-                            discount < 0 ||
-                            discount > subtotal
-                        ) {
-                            message = "قيمة الخصم غير صحيحة"
-                            return@launch
-                        }
-
-                        if (paidText.isNotBlank() &&
-                            paidText.toDoubleOrNull() == null
-                        ) {
-                            message = "أدخل مبلغاً مدفوعاً صحيحاً"
-                            return@launch
-                        }
-
-                        if (paid < 0 || paid > total) {
-                            message = "المبلغ المدفوع غير صحيح"
-                            return@launch
-                        }
-
-                        database.withTransaction {
-
-                            // التحقق من المخزون واستهلاك الدفعات
-                            for (item in cart) {
-
-                                val product = productDao
-                                    .getProductById(item.productId)
-                                    ?: throw IllegalStateException(
-                                        "المنتج غير موجود: ${item.productName}"
-                                    )
-
-                                if (product.quantity < item.quantity) {
-                                    throw IllegalStateException(
-                                        "الكمية غير كافية للمنتج: ${product.name}"
-                                    )
-                                }
-
-                                val batches = stockBatchDao
-                                    .getBatchesForConsumption(product.id)
-
-                                val batchQuantity = batches.sumOf {
-                                    it.quantity
-                                }
-
-                                var remainingToConsume = item.quantity
-
-                                // استهلاك دفعات المخزون بالترتيب
-                                for (batch in batches) {
-
-                                    if (remainingToConsume <= 0.000001) {
-                                        break
-                                    }
-
-                                    val used = minOf(
-                                        batch.quantity,
-                                        remainingToConsume
-                                    )
-
-                                    stockBatchDao.update(
-                                        batch.copy(
+                        if (
+                            discountText.toDoubleOrNull() == null ||
+                            discount
