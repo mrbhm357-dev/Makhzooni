@@ -98,6 +98,16 @@ interface StockBatchDao {
     """)
     fun getAllProductBatchTotals(): Flow<List<ProductBatchTotal>>
 
+    // عدد الدفعات المرتبطة بمنتج
+    @Query("""
+        SELECT COUNT(*)
+        FROM stock_batches
+        WHERE productId = :productId
+    """)
+    suspend fun getBatchCountByProduct(
+        productId: Int
+    ): Int
+
     // البحث عن دفعة برقمها
     @Query("""
         SELECT * FROM stock_batches
