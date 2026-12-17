@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 import com.makhzooni.app.screens.ProductsScreen
+import com.makhzooni.app.screens.InventoryScreen
 
 class MainActivity : ComponentActivity() {
 
@@ -59,9 +60,7 @@ fun MakhzooniApp() {
 
                     "products" -> ProductsScreen()
 
-                    "inventory" -> FeatureScreen(
-                        title = "الجرد السنوي"
-                    )
+                    "inventory" -> InventoryScreen()
 
                     "reports" -> FeatureScreen(
                         title = "تقارير الجرد"
