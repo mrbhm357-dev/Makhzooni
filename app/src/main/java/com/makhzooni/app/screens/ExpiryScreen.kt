@@ -58,6 +58,14 @@ fun ExpiryScreen() {
         mutableStateOf<StockBatch?>(null)
     }
 
+    var loading by remember {
+        mutableStateOf(false)
+    }
+
+    var message by remember {
+        mutableStateOf("")
+    }
+
     val productMap = remember(products) {
         products.associateBy { it.id }
     }
@@ -68,13 +76,13 @@ fun ExpiryScreen() {
 
             "منتهية" -> {
                 batch.expiryDate != null &&
-                ExpiryManager.isExpired(batch.expiryDate)
+                    ExpiryManager.isExpired(batch.expiryDate)
             }
 
             "قريبة" -> {
                 batch.expiryDate != null &&
-                ExpiryManager.needsWarning(batch.expiryDate) &&
-                !ExpiryManager.isExpired(batch.expiryDate)
+                    ExpiryManager.needsWarning(batch.expiryDate) &&
+                    !ExpiryManager.isExpired(batch.expiryDate)
             }
 
             "بدون تاريخ" -> {
@@ -90,13 +98,13 @@ fun ExpiryScreen() {
 
     val expiredCount = batches.count {
         it.expiryDate != null &&
-        ExpiryManager.isExpired(it.expiryDate)
+            ExpiryManager.isExpired(it.expiryDate)
     }
 
     val nearExpiryCount = batches.count {
         it.expiryDate != null &&
-        ExpiryManager.needsWarning(it.expiryDate) &&
-        !ExpiryManager.isExpired(it.expiryDate)
+            ExpiryManager.needsWarning(it.expiryDate) &&
+            !ExpiryManager.isExpired(it.expiryDate)
     }
 
     Scaffold(
@@ -114,7 +122,9 @@ fun ExpiryScreen() {
                 onClick = {
                     selectedBatch = null
                     showDialog = true
-                }
+                    message = ""
+                },
+                enabled = !loading
             ) {
                 Text("+")
             }
@@ -181,12 +191,37 @@ fun ExpiryScreen() {
                         },
                         label = {
                             Text(filter)
-                        }
+                        },
+                        enabled = !loading
                     )
                 }
             }
 
             Spacer(modifier = Modifier.height(12.dp))
+
+            if (message.isNotBlank()) {
+
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp)
+                ) {
+
+                    Text(
+                        text = message,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+
+            if (loading) {
+
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+            }
 
             if (filteredBatches.isEmpty()) {
 
@@ -215,6 +250,7 @@ fun ExpiryScreen() {
                             onEdit = {
                                 selectedBatch = batch
                                 showDialog = true
+                                message = ""
                             },
 
                             onDelete = {
@@ -233,33 +269,57 @@ fun ExpiryScreen() {
         BatchDialog(
             products = products,
             batch = selectedBatch,
+            saving = loading,
 
             onDismiss = {
-                showDialog = false
+                if (!loading) {
+                    showDialog = false
+                }
             },
 
             onSave = { newBatch ->
 
                 scope.launch {
 
-                    if (selectedBatch == null) {
-                        batchDao.insert(newBatch)
-                    } else {
-                        batchDao.update(newBatch)
+                    loading = true
+                    message = ""
+
+                    try {
+
+                        if (selectedBatch == null) {
+                            batchDao.insert(newBatch)
+                            message = "تمت إضافة الدفعة بنجاح"
+                        } else {
+                            batchDao.update(newBatch)
+                            message = "تم تعديل الدفعة بنجاح"
+                        }
+
+                        showDialog = false
+                        selectedBatch = null
+
+                    } catch (e: Exception) {
+
+                        message =
+                            "تعذر حفظ الدفعة: ${e.message}"
+
+                    } finally {
+
+                        loading = false
                     }
                 }
-
-                showDialog = false
             }
         )
     }
 
-    // تأكيد الحذف
+    // تأكيد حذف الدفعة
     batchToDelete?.let { batch ->
 
         AlertDialog(
+
             onDismissRequest = {
-                batchToDelete = null
+                if (!loading) {
+                    batchToDelete = null
+                }
             },
 
             title = {
@@ -273,13 +333,31 @@ fun ExpiryScreen() {
             confirmButton = {
 
                 TextButton(
+                    enabled = !loading,
                     onClick = {
 
                         scope.launch {
-                            batchDao.delete(batch)
-                        }
 
-                        batchToDelete = null
+                            loading = true
+
+                            try {
+
+                                batchDao.delete(batch)
+
+                                message = "تم حذف الدفعة بنجاح"
+
+                                batchToDelete = null
+
+                            } catch (e: Exception) {
+
+                                message =
+                                    "تعذر حذف الدفعة: ${e.message}"
+
+                            } finally {
+
+                                loading = false
+                            }
+                        }
                     }
                 ) {
                     Text("حذف")
@@ -289,6 +367,7 @@ fun ExpiryScreen() {
             dismissButton = {
 
                 TextButton(
+                    enabled = !loading,
                     onClick = {
                         batchToDelete = null
                     }
@@ -446,6 +525,7 @@ fun ExpiryBatchCard(
 fun BatchDialog(
     products: List<Product>,
     batch: StockBatch?,
+    saving: Boolean = false,
     onDismiss: () -> Unit,
     onSave: (StockBatch) -> Unit
 ) {
@@ -486,7 +566,11 @@ fun BatchDialog(
 
     AlertDialog(
 
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            if (!saving) {
+                onDismiss()
+            }
+        },
 
         title = {
             Text(
@@ -529,7 +613,8 @@ fun BatchDialog(
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .menuAnchor()
+                                .menuAnchor(),
+                            enabled = !saving
                         )
 
                         ExposedDropdownMenu(
@@ -545,6 +630,7 @@ fun BatchDialog(
                                     text = {
                                         Text(product.name)
                                     },
+                                    enabled = !saving,
                                     onClick = {
                                         selectedProduct = product
                                         expanded = false
@@ -568,7 +654,8 @@ fun BatchDialog(
                             keyboardType = KeyboardType.Decimal
                         ),
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !saving
                     )
 
                     Spacer(modifier = Modifier.height(10.dp))
@@ -582,7 +669,8 @@ fun BatchDialog(
                             Text("تاريخ الصلاحية YYYY-MM-DD")
                         },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !saving
                     )
 
                     Spacer(modifier = Modifier.height(8.dp))
@@ -607,6 +695,7 @@ fun BatchDialog(
         confirmButton = {
 
             TextButton(
+                enabled = !saving && products.isNotEmpty(),
                 onClick = {
 
                     val product = selectedProduct
@@ -618,7 +707,11 @@ fun BatchDialog(
 
                     val qty = quantity.toDoubleOrNull()
 
-                    if (qty == null || qty <= 0) {
+                    if (
+                        qty == null ||
+                        !qty.isFinite() ||
+                        qty <= 0.0
+                    ) {
                         error = "أدخل كمية صحيحة أكبر من صفر"
                         return@TextButton
                     }
@@ -638,7 +731,7 @@ fun BatchDialog(
 
                         } catch (e: Exception) {
 
-                            error = "صيغة التاريخ غير صحيحة"
+                            error = "صيغة التاريخ غير صحيحة، استخدم YYYY-MM-DD"
                             return@TextButton
                         }
                     }
@@ -657,13 +750,16 @@ fun BatchDialog(
                     )
                 }
             ) {
-                Text("حفظ")
+                Text(if (saving) "جارٍ الحفظ..." else "حفظ")
             }
         },
 
         dismissButton = {
 
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                enabled = !saving,
+                onClick = onDismiss
+            ) {
                 Text("إلغاء")
             }
         }
