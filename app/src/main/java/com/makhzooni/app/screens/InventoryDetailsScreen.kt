@@ -4,10 +4,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.makhzooni.app.data.AppDatabase
@@ -55,6 +57,10 @@ fun InventoryDetailsScreen(
         mutableStateOf("")
     }
 
+    var itemNotes by remember {
+        mutableStateOf("")
+    }
+
     var message by remember {
         mutableStateOf("")
     }
@@ -64,6 +70,7 @@ fun InventoryDetailsScreen(
     }
 
     LaunchedEffect(inventoryCountId) {
+
         val inventory = inventoryDao.getInventoryCountById(
             inventoryCountId
         )
@@ -71,24 +78,39 @@ fun InventoryDetailsScreen(
         inventoryName = inventory?.name ?: "الجرد السنوي"
     }
 
-    // العناصر التي تم عدّها فعلياً فقط
+    // المنتجات التي تم عدّها فقط
     val countedItems = inventoryItems.filter {
         it.isCounted
     }
 
-    // العناصر التي لم يتم عدّها
+    // المنتجات التي لم يتم عدّها
     val uncountedItems = inventoryItems.filter {
         !it.isCounted
     }
 
+    // إجمالي الكميات المسجلة
     val totalSystemQuantity = countedItems.sumOf {
         it.systemQuantity
     }
 
+    // إجمالي الكميات الفعلية
     val totalActualQuantity = countedItems.sumOf {
         it.actualQuantity
     }
 
+    // إجمالي العجز
+    val totalShortage = countedItems.sumOf {
+        (it.systemQuantity - it.actualQuantity)
+            .coerceAtLeast(0.0)
+    }
+
+    // إجمالي الزيادة
+    val totalSurplus = countedItems.sumOf {
+        (it.actualQuantity - it.systemQuantity)
+            .coerceAtLeast(0.0)
+    }
+
+    // الفرق الصافي
     val totalDifference =
         totalActualQuantity - totalSystemQuantity
 
@@ -152,19 +174,37 @@ fun InventoryDetailsScreen(
                 )
 
                 Text(
-                    "إجمالي الكمية المسجلة للمنتجات المعدودة: ${
+                    "الكمية المسجلة: ${
                         formatNumber(totalSystemQuantity)
                     }"
                 )
 
                 Text(
-                    "إجمالي الكمية الفعلية للمنتجات المعدودة: ${
+                    "الكمية الفعلية: ${
                         formatNumber(totalActualQuantity)
                     }"
                 )
 
                 Text(
-                    "الفرق: ${formatNumber(totalDifference)}",
+                    "إجمالي العجز: ${
+                        formatNumber(totalShortage)
+                    }",
+                    color = MaterialTheme.colorScheme.error
+                )
+
+                Text(
+                    "إجمالي الزيادة: ${
+                        formatNumber(totalSurplus)
+                    }",
+                    color = MaterialTheme.colorScheme.primary
+                )
+
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 8.dp)
+                )
+
+                Text(
+                    "الفرق الصافي: ${formatNumber(totalDifference)}",
                     color = if (totalDifference < 0)
                         MaterialTheme.colorScheme.error
                     else
@@ -175,7 +215,7 @@ fun InventoryDetailsScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // إضافة المنتجات
+        // إضافة المنتجات إلى الجرد
         Button(
             enabled = !saving,
             onClick = {
@@ -285,6 +325,8 @@ fun InventoryDetailsScreen(
                                 actualQuantityText =
                                     item.actualQuantity.toString()
 
+                                itemNotes = item.notes
+
                                 showEditDialog = true
                             }
                     ) {
@@ -351,6 +393,13 @@ fun InventoryDetailsScreen(
                                 )
                             }
 
+                            if (item.notes.isNotBlank()) {
+                                Text(
+                                    "ملاحظات: ${item.notes}",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+
                             Text(
                                 "اضغط لإدخال الكمية الفعلية",
                                 style = MaterialTheme.typography.bodySmall
@@ -362,7 +411,7 @@ fun InventoryDetailsScreen(
         }
     }
 
-    // نافذة تعديل الكمية الفعلية
+    // نافذة تسجيل الجرد الفعلي
     if (showEditDialog && selectedItem != null) {
 
         AlertDialog(
@@ -402,6 +451,25 @@ fun InventoryDetailsScreen(
                         placeholder = {
                             Text("أدخل الكمية التي قمت بعدّها")
                         },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Decimal
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    OutlinedTextField(
+                        value = itemNotes,
+                        onValueChange = {
+                            itemNotes = it
+                        },
+                        label = {
+                            Text("ملاحظات")
+                        },
+                        placeholder = {
+                            Text("ملاحظات حول المنتج (اختياري)")
+                        },
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -435,7 +503,8 @@ fun InventoryDetailsScreen(
                                     inventoryDao.updateItem(
                                         selectedItem!!.copy(
                                             actualQuantity = quantity,
-                                            isCounted = true
+                                            isCounted = true,
+                                            notes = itemNotes.trim()
                                         )
                                     )
 
