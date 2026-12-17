@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -14,6 +15,11 @@ interface StockMovementDao {
         movement: StockMovement
     ): Long
 
+    @Update
+    suspend fun updateProduct(
+        product: Product
+    ): Int
+
     @Query("""
         UPDATE products
         SET quantity = :newQuantity
@@ -23,6 +29,44 @@ interface StockMovementDao {
         productId: Int,
         newQuantity: Double
     ): Int
+
+    @Transaction
+    suspend fun updateProductWithMovement(
+        product: Product,
+        movement: StockMovement?
+    ): Int {
+
+        val updatedRows = updateProduct(product)
+
+        check(updatedRows == 1) {
+            "تعذر تحديث المنتج"
+        }
+
+        if (movement != null) {
+
+            require(movement.productId == product.id) {
+                "رقم المنتج غير متطابق"
+            }
+
+            require(movement.quantity >= 0) {
+                "الكمية لا يمكن أن تكون سالبة"
+            }
+
+            require(movement.newQuantity >= 0) {
+                "الرصيد الجديد لا يمكن أن يكون سالباً"
+            }
+
+            check(
+                movement.newQuantity == product.quantity
+            ) {
+                "الرصيد الجديد لا يطابق كمية المنتج"
+            }
+
+            insertMovement(movement)
+        }
+
+        return updatedRows
+    }
 
     @Transaction
     suspend fun recordMovement(
