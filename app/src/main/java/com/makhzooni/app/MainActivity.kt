@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -35,15 +36,26 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun MakhzooniApp() {
 
-    var currentScreen by remember { mutableStateOf("home") }
-    var currentInventoryId by remember { mutableStateOf<Int?>(null) }
+    var currentScreen by rememberSaveable {
+        mutableStateOf("home")
+    }
 
-    BackHandler(enabled = currentScreen != "home") {
+    var currentInventoryId by rememberSaveable {
+        mutableStateOf<Int?>(null)
+    }
+
+    // زر الرجوع في الهاتف
+    BackHandler(
+        enabled = currentScreen != "home"
+    ) {
 
         if (currentScreen == "inventory_details") {
+
             currentScreen = "inventory"
             currentInventoryId = null
+
         } else {
+
             currentScreen = "home"
         }
     }
@@ -61,23 +73,39 @@ fun MakhzooniApp() {
 
                 when (currentScreen) {
 
-                    "home" -> HomeScreen(
-                        onNavigate = { currentScreen = it }
-                    )
+                    // الرئيسية
+                    "home" -> {
 
-                    "products" -> ProductsScreen(
-                        onBack = {
-                            currentScreen = "home"
-                        }
-                    )
+                        HomeScreen(
+                            onNavigate = { screen ->
+                                currentScreen = screen
+                            }
+                        )
+                    }
 
-                    "inventory" -> InventoryScreen(
-                        onOpenInventory = { inventoryId ->
-                            currentInventoryId = inventoryId
-                            currentScreen = "inventory_details"
-                        }
-                    )
+                    // إدارة المنتجات
+                    "products" -> {
 
+                        ProductsScreen(
+                            onBack = {
+                                currentScreen = "home"
+                            }
+                        )
+                    }
+
+                    // الجرد السنوي
+                    "inventory" -> {
+
+                        InventoryScreen(
+                            onOpenInventory = { inventoryId ->
+
+                                currentInventoryId = inventoryId
+                                currentScreen = "inventory_details"
+                            }
+                        )
+                    }
+
+                    // تفاصيل الجرد
                     "inventory_details" -> {
 
                         val inventoryId = currentInventoryId
@@ -93,27 +121,54 @@ fun MakhzooniApp() {
                             )
 
                         } else {
-                            currentScreen = "inventory"
+
+                            // معالجة حالة فقدان رقم الجرد
+                            MissingInventoryScreen(
+                                onBack = {
+                                    currentScreen = "inventory"
+                                }
+                            )
                         }
                     }
 
-                    "reports" -> ReportsScreen()
+                    // التقارير
+                    "reports" -> {
 
-                    "backup" -> BackupScreen()
+                        ReportsScreen()
+                    }
 
-                    "expiry" -> ExpiryScreen()
+                    // النسخ الاحتياطي والاستعادة
+                    "backup" -> {
 
-                    else -> HomeScreen(
-                        onNavigate = { currentScreen = it }
-                    )
+                        BackupScreen()
+                    }
+
+                    // تواريخ الصلاحية
+                    "expiry" -> {
+
+                        ExpiryScreen()
+                    }
+
+                    // الشاشة الافتراضية
+                    else -> {
+
+                        HomeScreen(
+                            onNavigate = { screen ->
+                                currentScreen = screen
+                            }
+                        )
+                    }
                 }
             }
         }
     }
 }
 
+// الشاشة الرئيسية
 @Composable
-fun HomeScreen(onNavigate: (String) -> Unit) {
+fun HomeScreen(
+    onNavigate: (String) -> Unit
+) {
 
     Column(
         modifier = Modifier
@@ -156,6 +211,7 @@ fun HomeScreen(onNavigate: (String) -> Unit) {
     }
 }
 
+// أزرار الرئيسية
 @Composable
 fun HomeButton(
     title: String,
@@ -168,12 +224,16 @@ fun HomeButton(
             .fillMaxWidth()
             .padding(vertical = 5.dp)
     ) {
+
         Text(title)
     }
 }
 
+// معالجة عدم وجود رقم الجرد
 @Composable
-fun FeatureScreen(title: String) {
+fun MissingInventoryScreen(
+    onBack: () -> Unit
+) {
 
     Column(
         modifier = Modifier
@@ -184,12 +244,21 @@ fun FeatureScreen(title: String) {
     ) {
 
         Text(
-            text = title,
-            fontSize = 28.sp
+            text = "تعذر فتح تفاصيل الجرد",
+            fontSize = 22.sp
         )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Text("يرجى اختيار عملية الجرد مرة أخرى.")
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        Text("هذه الميزة قيد التطوير")
+        Button(
+            onClick = onBack
+        ) {
+
+            Text("العودة إلى قائمة الجرد")
+        }
     }
 }
