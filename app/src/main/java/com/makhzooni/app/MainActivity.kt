@@ -17,7 +17,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
 import com.makhzooni.app.data.AppDatabase
-import com.makhzooni.app.data.Product
 
 import com.makhzooni.app.screens.HomeScreen
 import com.makhzooni.app.screens.ProductsScreen
@@ -125,6 +124,11 @@ fun MakhzooniApp() {
                 currentScreen = "barcode_scanner"
             }
 
+            "products" -> {
+                scannedBarcode = ""
+                currentScreen = "home"
+            }
+
             else -> {
                 currentScreen = "home"
             }
@@ -157,7 +161,11 @@ fun MakhzooniApp() {
 
                     "products" -> {
                         ProductsScreen(
+                            initialBarcode = scannedBarcode.takeIf {
+                                it.isNotBlank()
+                            },
                             onBack = {
+                                scannedBarcode = ""
                                 currentScreen = "home"
                             }
                         )
@@ -178,12 +186,15 @@ fun MakhzooniApp() {
                     "barcode_result" -> {
                         BarcodeResultScreen(
                             barcode = scannedBarcode,
+
                             onScanAgain = {
                                 currentScreen = "barcode_scanner"
                             },
+
                             onOpenProducts = {
                                 currentScreen = "products"
                             },
+
                             onBack = {
                                 currentScreen = "home"
                             }
@@ -204,6 +215,7 @@ fun MakhzooniApp() {
                         val inventoryId = currentInventoryId
 
                         if (inventoryId != null) {
+
                             InventoryDetailsScreen(
                                 inventoryCountId = inventoryId,
                                 onBack = {
@@ -211,7 +223,9 @@ fun MakhzooniApp() {
                                     currentScreen = "inventory"
                                 }
                             )
+
                         } else {
+
                             MissingInventoryScreen(
                                 onBack = {
                                     currentScreen = "inventory"
@@ -297,7 +311,7 @@ fun BarcodeResultScreen(
     val context = LocalContext.current
 
     var product by remember(barcode) {
-        mutableStateOf<Product?>(null)
+        mutableStateOf<com.makhzooni.app.data.Product?>(null)
     }
 
     var isLoading by remember(barcode) {
