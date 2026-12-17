@@ -1,30 +1,44 @@
 package com.makhzooni.app.data
 
-import androidx.room.Dao
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
-import androidx.room.Query
-import androidx.room.Update
+import androidx.room.*
 import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface ProductDao {
 
-    @Insert(onConflict = OnConflictStrategy.ABORT)
-    suspend fun insert(product: Product): Long
+    @Insert
+    suspend fun insertProduct(product: Product)
 
     @Update
-    suspend fun update(product: Product)
+    suspend fun updateProduct(product: Product)
 
-    @Query("SELECT * FROM products ORDER BY name ASC")
+    @Delete
+    suspend fun deleteProduct(product: Product)
+
+    @Query("SELECT * FROM products ORDER BY id DESC")
     fun getAllProducts(): Flow<List<Product>>
 
-    @Query("SELECT * FROM products WHERE id = :productId LIMIT 1")
-    suspend fun getProductById(productId: Long): Product?
+    @Query("SELECT * FROM products WHERE id = :id LIMIT 1")
+    suspend fun getProductById(id: Int): Product?
 
-    @Query("DELETE FROM products WHERE id = :productId")
-    suspend fun deleteProduct(productId: Long)
+    @Query("""
+        SELECT * FROM products
+        WHERE name LIKE '%' || :search || '%'
+        OR barcode LIKE '%' || :search || '%'
+        ORDER BY name ASC
+    """)
+    fun searchProducts(search: String): Flow<List<Product>>
 
     @Query("SELECT COUNT(*) FROM products")
-    suspend fun getProductsCount(): Int
+    fun getProductsCount(): Flow<Int>
+
+    @Query("SELECT * FROM products WHERE quantity <= minQuantity")
+    fun getLowStockProducts(): Flow<List<Product>>
+
+    @Query("""
+        SELECT * FROM products
+        WHERE expiryDate IS NOT NULL
+        AND expiryDate <= :date
+    """)
+    fun getExpiredProducts(date: Long): Flow<List<Product>>
 }
