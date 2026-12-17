@@ -4,22 +4,14 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -31,6 +23,7 @@ import com.makhzooni.app.screens.InventoryDetailsScreen
 import com.makhzooni.app.screens.ReportsScreen
 import com.makhzooni.app.screens.BackupScreen
 import com.makhzooni.app.screens.ExpiryScreen
+import com.makhzooni.app.screens.AppearanceSettingsScreen
 
 class MainActivity : ComponentActivity() {
 
@@ -46,12 +39,66 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun MakhzooniApp() {
 
+    val context = LocalContext.current
+
+    val preferences = remember {
+        context.getSharedPreferences(
+            "makhzooni_settings",
+            android.content.Context.MODE_PRIVATE
+        )
+    }
+
     var currentScreen by rememberSaveable {
         mutableStateOf("home")
     }
 
     var currentInventoryId by rememberSaveable {
         mutableStateOf<Int?>(null)
+    }
+
+    var appearanceMode by remember {
+        mutableStateOf(
+            preferences.getString("appearance_mode", "system")
+                ?: "system"
+        )
+    }
+
+    var selectedColor by remember {
+        mutableStateOf(
+            preferences.getString("selected_color", "blue")
+                ?: "blue"
+        )
+    }
+
+    val systemDark = isSystemInDarkTheme()
+
+    val darkMode = when (appearanceMode) {
+        "dark" -> true
+        "light" -> false
+        else -> systemDark
+    }
+
+    val primaryColor = when (selectedColor) {
+        "green" -> Color(0xFF2E7D32)
+        "purple" -> Color(0xFF7B1FA2)
+        "orange" -> Color(0xFFEF6C00)
+        "red" -> Color(0xFFC62828)
+        "gray" -> Color(0xFF616161)
+        else -> Color(0xFF1976D2)
+    }
+
+    val colors = if (darkMode) {
+        darkColorScheme(
+            primary = primaryColor,
+            secondary = primaryColor,
+            tertiary = primaryColor
+        )
+    } else {
+        lightColorScheme(
+            primary = primaryColor,
+            secondary = primaryColor,
+            tertiary = primaryColor
+        )
     }
 
     BackHandler(
@@ -65,7 +112,9 @@ fun MakhzooniApp() {
         }
     }
 
-    MaterialTheme {
+    MaterialTheme(
+        colorScheme = colors
+    ) {
 
         CompositionLocalProvider(
             LocalLayoutDirection provides LayoutDirection.Rtl
@@ -108,7 +157,6 @@ fun MakhzooniApp() {
                         val inventoryId = currentInventoryId
 
                         if (inventoryId != null) {
-
                             InventoryDetailsScreen(
                                 inventoryCountId = inventoryId,
                                 onBack = {
@@ -116,9 +164,7 @@ fun MakhzooniApp() {
                                     currentScreen = "inventory"
                                 }
                             )
-
                         } else {
-
                             MissingInventoryScreen(
                                 onBack = {
                                     currentScreen = "inventory"
@@ -139,8 +185,45 @@ fun MakhzooniApp() {
                         ExpiryScreen()
                     }
 
+                    "appearance" -> {
+                        AppearanceSettingsScreen(
+                            mode = appearanceMode,
+                            selectedColor = selectedColor,
+
+                            onModeChange = { newMode ->
+                                appearanceMode = newMode
+
+                                preferences.edit()
+                                    .putString(
+                                        "appearance_mode",
+                                        newMode
+                                    )
+                                    .apply()
+                            },
+
+                            onColorChange = { newColor ->
+                                selectedColor = newColor
+
+                                preferences.edit()
+                                    .putString(
+                                        "selected_color",
+                                        newColor
+                                    )
+                                    .apply()
+                            },
+
+                            onBack = {
+                                currentScreen = "home"
+                            }
+                        )
+                    }
+
                     else -> {
-                        currentScreen = "home"
+                        MissingInventoryScreen(
+                            onBack = {
+                                currentScreen = "home"
+                            }
+                        )
                     }
                 }
             }
@@ -162,12 +245,12 @@ fun MissingInventoryScreen(
     ) {
 
         Text(
-            text = "تعذر فتح تفاصيل الجرد",
+            text = "تعذر فتح الصفحة",
             style = MaterialTheme.typography.titleLarge
         )
 
         Text(
-            text = "يرجى اختيار عملية الجرد مرة أخرى.",
+            text = "يرجى العودة والمحاولة مرة أخرى.",
             modifier = Modifier.padding(top = 12.dp)
         )
 
@@ -175,7 +258,7 @@ fun MissingInventoryScreen(
             onClick = onBack,
             modifier = Modifier.padding(top = 20.dp)
         ) {
-            Text("العودة إلى قائمة الجرد")
+            Text("العودة")
         }
     }
 }
