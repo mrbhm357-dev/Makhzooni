@@ -1,41 +1,73 @@
 package com.makhzooni.app.backup
 
 import android.content.Context
+import com.makhzooni.app.data.AppDatabase
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 
 object BackupManager {
 
-    fun createBackup(context: Context): File? {
-        return try {
-            val database = context.getDatabasePath("makhzooni_database")
+fun createBackup(context: Context): File? {
 
-            if (!database.exists()) return null
+    return try {
 
-            val backupDirectory = File(
-                context.getExternalFilesDir(null),
-                "MakhzooniBackups"
-            )
+        val database = AppDatabase.getDatabase(context)
 
-            if (!backupDirectory.exists()) {
-                backupDirectory.mkdirs()
-            }
+        // التأكد من كتابة التغييرات الموجودة في WAL
+        val sqliteDatabase = database.openHelper.writableDatabase
 
-            val backupFile = File(
-                backupDirectory,
-                "makhzooni_backup_${System.currentTimeMillis()}.db"
-            )
+        sqliteDatabase.query(
+            "PRAGMA wal_checkpoint(TRUNCATE)"
+        ).use { cursor ->
+            if (cursor.moveToFirst()) {
+                val busy = cursor.getInt(0)
 
-            FileInputStream(database).use { input ->
-                FileOutputStream(backupFile).use { output ->
-                    input.copyTo(output)
+                if (busy != 0) {
+                    return null
                 }
             }
-
-            backupFile
-        } catch (exception: Exception) {
-            null
         }
+
+        val databaseFile = context.getDatabasePath(
+            "makhzooni_database"
+        )
+
+        if (!databaseFile.exists()) {
+            return null
+        }
+
+        val backupDirectory = File(
+            context.getExternalFilesDir(null),
+            "MakhzooniBackups"
+        )
+
+        if (!backupDirectory.exists()) {
+            if (!backupDirectory.mkdirs()) {
+                return null
+            }
+        }
+
+        val backupFile = File(
+            backupDirectory,
+            "makhzooni_backup_${System.currentTimeMillis()}.db"
+        )
+
+        FileInputStream(databaseFile).use { input ->
+
+            FileOutputStream(backupFile).use { output ->
+
+                input.copyTo(output)
+                output.fd.sync()
+            }
+        }
+
+        backupFile
+
+    } catch (exception: Exception) {
+
+        null
     }
+}
+
 }
