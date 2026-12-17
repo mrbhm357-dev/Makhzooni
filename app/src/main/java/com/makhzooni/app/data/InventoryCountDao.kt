@@ -18,11 +18,20 @@ interface InventoryCountDao {
         inventoryCount: InventoryCount
     )
 
-    // حذف عملية جرد
+    // الحذف الداخلي لسجل الجرد
     @Delete
-    suspend fun deleteInventoryCount(
+    suspend fun deleteInventoryCountInternal(
         inventoryCount: InventoryCount
     )
+
+    // حذف سجل الجرد وتفاصيله بأمان
+    @Transaction
+    suspend fun deleteInventoryCount(
+        inventoryCount: InventoryCount
+    ) {
+        deleteItemsByInventoryCount(inventoryCount.id)
+        deleteInventoryCountInternal(inventoryCount)
+    }
 
     // عرض جميع عمليات الجرد
     @Query("""
@@ -76,14 +85,14 @@ interface InventoryCountDao {
             )
         }
 
-        // المنتجات الموجودة مسبقاً في هذا الجرد
+        // المنتجات الموجودة مسبقاً
         val existingItems = getItemsOnce(inventoryCountId)
 
         val existingIds = existingItems
             .map { it.productId }
             .toSet()
 
-        // إزالة المنتجات المكررة من القائمة الجديدة
+        // إزالة التكرارات
         val newItems = items
             .distinctBy { it.productId }
             .filter { it.productId !in existingIds }
