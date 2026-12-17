@@ -16,6 +16,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
+import com.makhzooni.app.data.AppDatabase
+import com.makhzooni.app.data.Product
+
 import com.makhzooni.app.screens.HomeScreen
 import com.makhzooni.app.screens.ProductsScreen
 import com.makhzooni.app.screens.InventoryScreen
@@ -291,6 +294,43 @@ fun BarcodeResultScreen(
     onBack: () -> Unit
 ) {
 
+    val context = LocalContext.current
+
+    var product by remember(barcode) {
+        mutableStateOf<Product?>(null)
+    }
+
+    var isLoading by remember(barcode) {
+        mutableStateOf(true)
+    }
+
+    var searchError by remember(barcode) {
+        mutableStateOf(false)
+    }
+
+    LaunchedEffect(barcode) {
+
+        isLoading = true
+        searchError = false
+        product = null
+
+        try {
+
+            val database = AppDatabase.getDatabase(context)
+
+            product = database.productDao()
+                .getProductByBarcode(barcode.trim())
+
+        } catch (e: Exception) {
+
+            searchError = true
+
+        } finally {
+
+            isLoading = false
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -300,7 +340,7 @@ fun BarcodeResultScreen(
     ) {
 
         Text(
-            text = "تمت قراءة الباركود",
+            text = "نتيجة مسح الباركود",
             style = MaterialTheme.typography.headlineSmall
         )
 
@@ -310,6 +350,64 @@ fun BarcodeResultScreen(
             text = barcode,
             style = MaterialTheme.typography.titleLarge
         )
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        when {
+
+            isLoading -> {
+
+                CircularProgressIndicator()
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Text("جاري البحث عن المنتج...")
+            }
+
+            searchError -> {
+
+                Text(
+                    text = "حدث خطأ أثناء البحث عن المنتج",
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+
+            product != null -> {
+
+                Card(
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+
+                    Column(
+                        modifier = Modifier.padding(16.dp)
+                    ) {
+
+                        Text(
+                            text = "تم العثور على المنتج",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Text("اسم المنتج: ${product!!.name}")
+
+                        Text("الباركود: ${product!!.barcode}")
+
+                        Text("الكمية المتوفرة: ${product!!.quantity}")
+                    }
+                }
+            }
+
+            else -> {
+
+                Text(
+                    text = "هذا الباركود غير مسجل في المنتجات",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.titleMedium
+                )
+            }
+        }
 
         Spacer(modifier = Modifier.height(24.dp))
 
