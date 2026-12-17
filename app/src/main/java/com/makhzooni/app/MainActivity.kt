@@ -2,17 +2,21 @@ package com.makhzooni.app
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.makhzooni.app.screens.ProductsScreen
 
 class MainActivity : ComponentActivity() {
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -34,39 +38,61 @@ fun MakhzooniApp() {
     }
 
     MaterialTheme {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.background
+
+        CompositionLocalProvider(
+            LocalLayoutDirection provides LayoutDirection.Rtl
         ) {
-            when (currentScreen) {
 
-                "home" -> HomeScreen(
-                    onNavigate = { currentScreen = it }
-                )
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.background
+            ) {
 
-                "products" -> FeatureScreen(
-                    title = "إدارة المنتجات",
-                    description = "إضافة المنتجات وتعديلها وحذفها",
-                    onBack = { currentScreen = "home" }
-                )
+                when (currentScreen) {
 
-                "sales" -> FeatureScreen(
-                    title = "المبيعات",
-                    description = "إدارة عمليات البيع والفواتير",
-                    onBack = { currentScreen = "home" }
-                )
+                    "home" -> {
+                        HomeScreen(
+                            onNavigate = { screen ->
+                                currentScreen = screen
+                            }
+                        )
+                    }
 
-                "purchases" -> FeatureScreen(
-                    title = "المشتريات",
-                    description = "إدارة المشتريات والموردين",
-                    onBack = { currentScreen = "home" }
-                )
+                    "products" -> {
+                        ProductsScreen(
+                            onBack = {
+                                currentScreen = "home"
+                            }
+                        )
+                    }
 
-                "reports" -> FeatureScreen(
-                    title = "تقارير المخزون",
-                    description = "عرض تقارير المنتجات والكميات والصلاحية",
-                    onBack = { currentScreen = "home" }
-                )
+                    "sales" -> {
+                        FeatureScreen(
+                            title = "المبيعات",
+                            onBack = {
+                                currentScreen = "home"
+                            }
+                        )
+                    }
+
+                    "purchases" -> {
+                        FeatureScreen(
+                            title = "المشتريات",
+                            onBack = {
+                                currentScreen = "home"
+                            }
+                        )
+                    }
+
+                    "reports" -> {
+                        FeatureScreen(
+                            title = "تقارير المخزون",
+                            onBack = {
+                                currentScreen = "home"
+                            }
+                        )
+                    }
+                }
             }
         }
     }
@@ -76,6 +102,7 @@ fun MakhzooniApp() {
 fun HomeScreen(
     onNavigate: (String) -> Unit
 ) {
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -86,60 +113,63 @@ fun HomeScreen(
 
         Text(
             text = "مخزوني",
-            fontSize = 32.sp
+            fontSize = 34.sp
         )
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
         Text(
             text = "نظام إدارة المخزون والصلاحية",
             fontSize = 18.sp
         )
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(30.dp))
 
-        Button(
-            onClick = { onNavigate("products") },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("إدارة المنتجات")
+        HomeButton("إدارة المنتجات") {
+            onNavigate("products")
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
-
-        Button(
-            onClick = { onNavigate("sales") },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("المبيعات")
+        HomeButton("المبيعات") {
+            onNavigate("sales")
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
-
-        Button(
-            onClick = { onNavigate("purchases") },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("المشتريات")
+        HomeButton("المشتريات") {
+            onNavigate("purchases")
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
-
-        Button(
-            onClick = { onNavigate("reports") },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("تقارير المخزون")
+        HomeButton("تقارير المخزون") {
+            onNavigate("reports")
         }
+    }
+}
+
+@Composable
+fun HomeButton(
+    title: String,
+    onClick: () -> Unit
+) {
+
+    Button(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp)
+            .height(52.dp)
+    ) {
+
+        Text(
+            text = title,
+            fontSize = 17.sp
+        )
     }
 }
 
 @Composable
 fun FeatureScreen(
     title: String,
-    description: String,
     onBack: () -> Unit
 ) {
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -150,17 +180,14 @@ fun FeatureScreen(
 
         Text(
             text = title,
-            fontSize = 28.sp
+            fontSize = 26.sp
         )
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(20.dp))
 
-        Text(
-            text = description,
-            fontSize = 18.sp
-        )
+        Text("سيتم تطوير هذا القسم في المراحل القادمة.")
 
-        Spacer(modifier = Modifier.height(32.dp))
+        Spacer(modifier = Modifier.height(20.dp))
 
         Button(onClick = onBack) {
             Text("العودة للرئيسية")
