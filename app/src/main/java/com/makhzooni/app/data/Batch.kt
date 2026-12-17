@@ -1,11 +1,23 @@
 package com.makhzooni.app.data
 
 import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
 @Entity(
     tableName = "batches",
-    indices = [androidx.room.Index(value = ["productId"])]
+    foreignKeys = [
+        ForeignKey(
+            entity = Product::class,
+            parentColumns = ["id"],
+            childColumns = ["productId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [
+        Index(value = ["productId"])
+    ]
 )
 data class Batch(
     @PrimaryKey(autoGenerate = true)
