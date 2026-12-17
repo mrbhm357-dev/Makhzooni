@@ -3,6 +3,15 @@ package com.makhzooni.app.data
 import androidx.room.*
 import kotlinx.coroutines.flow.Flow
 
+// نتيجة مجموع كميات الدفعات لكل منتج
+data class ProductBatchTotal(
+    @ColumnInfo(name = "productId")
+    val productId: Int,
+
+    @ColumnInfo(name = "totalQuantity")
+    val totalQuantity: Double
+)
+
 @Dao
 interface StockBatchDao {
 
@@ -69,6 +78,7 @@ interface StockBatchDao {
         warningDate: Long
     ): Flow<List<StockBatch>>
 
+    // مجموع كمية دفعات منتج محدد
     @Query("""
         SELECT COALESCE(SUM(quantity), 0)
         FROM stock_batches
@@ -78,6 +88,17 @@ interface StockBatchDao {
         productId: Int
     ): Double
 
+    // مجموع كميات الدفعات لجميع المنتجات
+    @Query("""
+        SELECT
+            productId,
+            COALESCE(SUM(quantity), 0) AS totalQuantity
+        FROM stock_batches
+        GROUP BY productId
+    """)
+    fun getAllProductBatchTotals(): Flow<List<ProductBatchTotal>>
+
+    // البحث عن دفعة برقمها
     @Query("""
         SELECT * FROM stock_batches
         WHERE id = :batchId
