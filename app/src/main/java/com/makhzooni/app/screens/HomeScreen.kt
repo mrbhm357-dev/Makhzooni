@@ -39,6 +39,10 @@ fun HomeScreen(
             onNavigate("inventory")
         }
 
+        HomeButton("مقارنة الجرد السنوي") {
+            onNavigate("inventory_comparison")
+        }
+
         HomeButton("تواريخ الصلاحية") {
             onNavigate("expiry")
         }
