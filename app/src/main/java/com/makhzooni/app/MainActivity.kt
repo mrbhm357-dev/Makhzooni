@@ -65,7 +65,11 @@ fun MakhzooniApp() {
                         onNavigate = { currentScreen = it }
                     )
 
-                    "products" -> ProductsScreen()
+                    "products" -> ProductsScreen(
+                        onBack = {
+                            currentScreen = "home"
+                        }
+                    )
 
                     "inventory" -> InventoryScreen(
                         onOpenInventory = { inventoryId ->
