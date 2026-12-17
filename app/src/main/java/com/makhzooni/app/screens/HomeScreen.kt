@@ -43,6 +43,10 @@ fun HomeScreen(
             onNavigate("inventory_comparison")
         }
 
+        HomeButton("حركة المخزون") {
+            onNavigate("stock_movements")
+        }
+
         HomeButton("تواريخ الصلاحية") {
             onNavigate("expiry")
         }
