@@ -71,15 +71,26 @@ fun InventoryDetailsScreen(
         inventoryName = inventory?.name ?: "الجرد السنوي"
     }
 
-    val totalSystemQuantity = inventoryItems.sumOf {
+    // العناصر التي تم عدّها فعلياً فقط
+    val countedItems = inventoryItems.filter {
+        it.isCounted
+    }
+
+    // العناصر التي لم يتم عدّها
+    val uncountedItems = inventoryItems.filter {
+        !it.isCounted
+    }
+
+    val totalSystemQuantity = countedItems.sumOf {
         it.systemQuantity
     }
 
-    val totalActualQuantity = inventoryItems.sumOf {
+    val totalActualQuantity = countedItems.sumOf {
         it.actualQuantity
     }
 
-    val totalDifference = totalActualQuantity - totalSystemQuantity
+    val totalDifference =
+        totalActualQuantity - totalSystemQuantity
 
     fun formatNumber(value: Double): String {
         return String.format(Locale.US, "%.2f", value)
@@ -115,6 +126,7 @@ fun InventoryDetailsScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
+        // ملخص الجرد
         Card(
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -123,24 +135,36 @@ fun InventoryDetailsScreen(
                 modifier = Modifier.padding(12.dp)
             ) {
 
-                Text("عدد المنتجات: ${inventoryItems.size}")
+                Text("إجمالي المنتجات: ${inventoryItems.size}")
 
                 Text(
-                    "إجمالي الكمية المسجلة: ${
+                    "تم عدّها: ${countedItems.size}",
+                    color = MaterialTheme.colorScheme.primary
+                )
+
+                Text(
+                    "لم يتم عدّها: ${uncountedItems.size}",
+                    color = MaterialTheme.colorScheme.error
+                )
+
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 8.dp)
+                )
+
+                Text(
+                    "إجمالي الكمية المسجلة للمنتجات المعدودة: ${
                         formatNumber(totalSystemQuantity)
                     }"
                 )
 
                 Text(
-                    "إجمالي الكمية الفعلية: ${
+                    "إجمالي الكمية الفعلية للمنتجات المعدودة: ${
                         formatNumber(totalActualQuantity)
                     }"
                 )
 
                 Text(
-                    "الفرق: ${
-                        formatNumber(totalDifference)
-                    }",
+                    "الفرق: ${formatNumber(totalDifference)}",
                     color = if (totalDifference < 0)
                         MaterialTheme.colorScheme.error
                     else
@@ -151,6 +175,7 @@ fun InventoryDetailsScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
+        // إضافة المنتجات
         Button(
             enabled = !saving,
             onClick = {
@@ -176,7 +201,8 @@ fun InventoryDetailsScreen(
                                     productId = product.id,
                                     productName = product.name,
                                     systemQuantity = product.quantity,
-                                    actualQuantity = product.quantity
+                                    actualQuantity = product.quantity,
+                                    isCounted = false
                                 )
                             }
 
@@ -185,7 +211,7 @@ fun InventoryDetailsScreen(
                             inventoryDao.insertItems(newItems)
 
                             message =
-                                "تمت إضافة ${newItems.size} منتج إلى الجرد"
+                                "تمت إضافة ${newItems.size} منتج. يرجى عدّها فعلياً."
 
                         } else {
 
@@ -280,35 +306,53 @@ fun InventoryDetailsScreen(
 
                             Text(
                                 "الكمية الفعلية: ${
-                                    formatNumber(item.actualQuantity)
+                                    if (item.isCounted)
+                                        formatNumber(item.actualQuantity)
+                                    else
+                                        "لم يتم العد"
                                 }"
                             )
 
+                            if (item.isCounted) {
+
+                                Text(
+                                    when {
+                                        difference < 0 ->
+                                            "العجز: ${formatNumber(-difference)}"
+
+                                        difference > 0 ->
+                                            "الزيادة: ${formatNumber(difference)}"
+
+                                        else ->
+                                            "الحالة: مطابق"
+                                    },
+                                    color = when {
+                                        difference < 0 ->
+                                            MaterialTheme.colorScheme.error
+
+                                        difference > 0 ->
+                                            MaterialTheme.colorScheme.primary
+
+                                        else ->
+                                            MaterialTheme.colorScheme.onSurface
+                                    }
+                                )
+
+                                Text(
+                                    "الحالة: تم العد",
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+
+                            } else {
+
+                                Text(
+                                    "الحالة: لم يتم العد",
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+
                             Text(
-                                when {
-                                    difference < 0 ->
-                                        "العجز: ${formatNumber(-difference)}"
-
-                                    difference > 0 ->
-                                        "الزيادة: ${formatNumber(difference)}"
-
-                                    else ->
-                                        "الحالة: مطابق"
-                                },
-                                color = when {
-                                    difference < 0 ->
-                                        MaterialTheme.colorScheme.error
-
-                                    difference > 0 ->
-                                        MaterialTheme.colorScheme.primary
-
-                                    else ->
-                                        MaterialTheme.colorScheme.onSurface
-                                }
-                            )
-
-                            Text(
-                                "اضغط لتعديل الكمية الفعلية",
+                                "اضغط لإدخال الكمية الفعلية",
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
@@ -318,16 +362,19 @@ fun InventoryDetailsScreen(
         }
     }
 
+    // نافذة تعديل الكمية الفعلية
     if (showEditDialog && selectedItem != null) {
 
         AlertDialog(
 
             onDismissRequest = {
-                showEditDialog = false
+                if (!saving) {
+                    showEditDialog = false
+                }
             },
 
             title = {
-                Text("تعديل الكمية الفعلية")
+                Text("تسجيل الجرد الفعلي")
             },
 
             text = {
@@ -351,6 +398,9 @@ fun InventoryDetailsScreen(
                         },
                         label = {
                             Text("الكمية الفعلية")
+                        },
+                        placeholder = {
+                            Text("أدخل الكمية التي قمت بعدّها")
                         },
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -384,12 +434,16 @@ fun InventoryDetailsScreen(
 
                                     inventoryDao.updateItem(
                                         selectedItem!!.copy(
-                                            actualQuantity = quantity
+                                            actualQuantity = quantity,
+                                            isCounted = true
                                         )
                                     )
 
                                     showEditDialog = false
-                                    message = "تم تحديث الكمية الفعلية"
+                                    selectedItem = null
+
+                                    message =
+                                        "تم تسجيل الكمية الفعلية بنجاح"
 
                                 } catch (e: Exception) {
 
@@ -412,6 +466,7 @@ fun InventoryDetailsScreen(
             dismissButton = {
 
                 TextButton(
+                    enabled = !saving,
                     onClick = {
                         showEditDialog = false
                     }
