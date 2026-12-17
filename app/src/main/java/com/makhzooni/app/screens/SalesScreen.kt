@@ -12,10 +12,9 @@ import androidx.compose.ui.unit.dp
 import androidx.room.withTransaction
 import com.makhzooni.app.data.*
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SalesScreen() {
 
@@ -42,8 +41,14 @@ fun SalesScreen() {
     val scope = rememberCoroutineScope()
 
     var customerName by remember { mutableStateOf("") }
-    var selectedCustomer by remember { mutableStateOf<Customer?>(null) }
-    var showCustomerDialog by remember { mutableStateOf(false) }
+
+    var selectedCustomer by remember {
+        mutableStateOf<Customer?>(null)
+    }
+
+    var showCustomerDialog by remember {
+        mutableStateOf(false)
+    }
 
     var paidText by remember { mutableStateOf("") }
     var discountText by remember { mutableStateOf("0") }
@@ -53,12 +58,20 @@ fun SalesScreen() {
     }
 
     var message by remember { mutableStateOf("") }
+    var saving by remember { mutableStateOf(false) }
 
-    val subtotal = cart.sumOf { it.total }
+    val subtotal = cart.sumOf {
+        it.total
+    }
+
     val discount = discountText.toDoubleOrNull() ?: 0.0
     val total = (subtotal - discount).coerceAtLeast(0.0)
     val paid = paidText.toDoubleOrNull() ?: 0.0
     val remaining = (total - paid).coerceAtLeast(0.0)
+
+    fun formatMoney(value: Double): String {
+        return String.format(Locale.US, "%.2f", value)
+    }
 
     Column(
         modifier = Modifier
@@ -79,6 +92,7 @@ fun SalesScreen() {
             },
             modifier = Modifier.fillMaxWidth()
         ) {
+
             Text(
                 selectedCustomer?.let {
                     "العميل: ${it.name}"
@@ -88,9 +102,7 @@ fun SalesScreen() {
 
         if (selectedCustomer != null) {
 
-            Text(
-                "الهاتف: ${selectedCustomer?.phone}"
-            )
+            Text("الهاتف: ${selectedCustomer?.phone}")
 
             TextButton(
                 onClick = {
@@ -105,8 +117,12 @@ fun SalesScreen() {
 
             OutlinedTextField(
                 value = customerName,
-                onValueChange = { customerName = it },
-                label = { Text("اسم العميل (اختياري)") },
+                onValueChange = {
+                    customerName = it
+                },
+                label = {
+                    Text("اسم العميل (اختياري)")
+                },
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -124,7 +140,10 @@ fun SalesScreen() {
                 .fillMaxWidth()
         ) {
 
-            items(products) { product ->
+            items(
+                products,
+                key = { it.id }
+            ) { product ->
 
                 Card(
                     modifier = Modifier
@@ -139,7 +158,9 @@ fun SalesScreen() {
                             val currentQuantity =
                                 existing?.quantity ?: 0.0
 
-                            if (currentQuantity + 1 > product.quantity) {
+                            if (
+                                currentQuantity + 1 > product.quantity
+                            ) {
 
                                 message =
                                     "الكمية المتوفرة غير كافية: ${product.name}"
@@ -149,6 +170,7 @@ fun SalesScreen() {
                                 if (existing != null) {
 
                                     cart = cart.map {
+
                                         if (it.productId == product.id) {
 
                                             val newQuantity =
@@ -225,20 +247,25 @@ fun SalesScreen() {
                     Column(
                         modifier = Modifier.weight(1f)
                     ) {
+
                         Text(item.productName)
+
                         Text("الكمية: ${item.quantity}")
+
                         Text("السعر: ${item.price}")
                     }
 
-                    Text("${item.total}")
+                    Text(formatMoney(item.total))
 
                     TextButton(
                         onClick = {
+
                             cart = cart.filter {
                                 it.productId != item.productId
                             }
                         }
                     ) {
+
                         Text(
                             "حذف",
                             color = MaterialTheme.colorScheme.error
@@ -252,43 +279,394 @@ fun SalesScreen() {
 
         OutlinedTextField(
             value = discountText,
-            onValueChange = { discountText = it },
-            label = { Text("الخصم") },
+            onValueChange = {
+                discountText = it
+            },
+            label = {
+                Text("الخصم")
+            },
             modifier = Modifier.fillMaxWidth()
         )
 
         OutlinedTextField(
             value = paidText,
-            onValueChange = { paidText = it },
-            label = { Text("المبلغ المدفوع") },
+            onValueChange = {
+                paidText = it
+            },
+            label = {
+                Text("المبلغ المدفوع")
+            },
             modifier = Modifier.fillMaxWidth()
         )
 
-        Text("الإجمالي قبل الخصم: $subtotal")
-        Text("الخصم: $discount")
+        Text("الإجمالي قبل الخصم: ${formatMoney(subtotal)}")
+
+        Text("الخصم: ${formatMoney(discount)}")
 
         Text(
-            "الإجمالي النهائي: $total",
+            "الإجمالي النهائي: ${formatMoney(total)}",
             style = MaterialTheme.typography.titleMedium
         )
 
-        Text("المدفوع: $paid")
-        Text("المتبقي: $remaining")
+        Text("المدفوع: ${formatMoney(paid)}")
+
+        Text("المتبقي: ${formatMoney(remaining)}")
+
+        if (message.isNotEmpty()) {
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Text(
+                message,
+                color = MaterialTheme.colorScheme.error
+            )
+        }
 
         Spacer(modifier = Modifier.height(8.dp))
 
         Button(
             onClick = {
 
+                if (saving) return@Button
+
+                if (cart.isEmpty()) {
+
+                    message = "أضف منتجاً واحداً على الأقل"
+
+                    return@Button
+                }
+
+                if (
+                    discountText.toDoubleOrNull() == null ||
+                    discount < 0 ||
+                    discount > subtotal
+                ) {
+
+                    message = "قيمة الخصم غير صحيحة"
+
+                    return@Button
+                }
+
+                if (
+                    paidText.isNotBlank() &&
+                    paidText.toDoubleOrNull() == null
+                ) {
+
+                    message = "المبلغ المدفوع غير صحيح"
+
+                    return@Button
+                }
+
+                if (paid < 0 || paid > total) {
+
+                    message =
+                        "المبلغ المدفوع يجب ألا يتجاوز الإجمالي"
+
+                    return@Button
+                }
+
+                if (cart.any {
+                    it.quantity <= 0 ||
+                    it.price < 0 ||
+                    !it.price.isFinite()
+                }) {
+
+                    message = "تحقق من كميات وأسعار المنتجات"
+
+                    return@Button
+                }
+
+                saving = true
+                message = ""
+
                 scope.launch {
 
                     try {
 
-                        if (cart.isEmpty()) {
-                            message = "أضف منتجاً واحداً على الأقل"
-                            return@launch
+                        database.withTransaction {
+
+                            // جلب العميل الحالي من قاعدة البيانات
+
+                            val finalCustomer =
+                                selectedCustomer?.let {
+                                    customerDao.getById(it.id)
+                                }
+
+                            val finalCustomerName =
+                                finalCustomer?.name
+                                    ?: customerName.trim()
+
+                            // التحقق من المخزون قبل إنشاء الفاتورة
+
+                            val currentProducts = mutableMapOf<Int, Product>()
+
+                            for (item in cart) {
+
+                                val product =
+                                    productDao.getById(item.productId)
+                                        ?: throw IllegalStateException(
+                                            "المنتج غير موجود: ${item.productName}"
+                                        )
+
+                                if (item.quantity > product.quantity) {
+
+                                    throw IllegalStateException(
+                                        "الكمية المتوفرة غير كافية للمنتج: ${product.name}"
+                                    )
+                                }
+
+                                currentProducts[item.productId] = product
+                            }
+
+                            val now = System.currentTimeMillis()
+
+                            val invoiceNumber = "SAL-$now"
+
+                            val paymentStatus = when {
+                                paid >= total -> "مدفوع"
+                                paid > 0 -> "مدفوع جزئياً"
+                                else -> "غير مدفوع"
+                            }
+
+                            // إنشاء فاتورة البيع
+
+                            val sale = Sale(
+                                invoiceNumber = invoiceNumber,
+                                customerId = finalCustomer?.id,
+                                customerName = finalCustomerName,
+                                subtotal = subtotal,
+                                discount = discount,
+                                total = total,
+                                paid = paid,
+                                remaining = remaining,
+                                paymentStatus = paymentStatus
+                            )
+
+                            val saleId =
+                                saleDao.insertSale(sale)
+
+                            // حفظ تفاصيل الفاتورة
+
+                            val savedItems = cart.map { item ->
+
+                                item.copy(
+                                    id = 0,
+                                    saleId = saleId.toInt(),
+                                    total = item.quantity * item.price
+                                )
+                            }
+
+                            saleDao.insertSaleItems(savedItems)
+
+                            // خصم المخزون من الدفعات أولاً
+                            // ثم من الكمية القديمة إن وجدت
+
+                            for (item in savedItems) {
+
+                                val product =
+                                    currentProducts[item.productId]
+                                        ?: throw IllegalStateException(
+                                            "تعذر العثور على المنتج"
+                                        )
+
+                                var quantityToConsume = item.quantity
+
+                                val batches =
+                                    stockBatchDao.getBatchesForConsumption(
+                                        item.productId
+                                    )
+
+                                for (batch in batches) {
+
+                                    if (quantityToConsume <= 0.0) {
+                                        break
+                                    }
+
+                                    val consumed =
+                                        minOf(
+                                            batch.quantity,
+                                            quantityToConsume
+                                        )
+
+                                    stockBatchDao.update(
+                                        batch.copy(
+                                            quantity =
+                                                batch.quantity - consumed
+                                        )
+                                    )
+
+                                    quantityToConsume -= consumed
+                                }
+
+                                // تحديث كمية المنتج مرة واحدة فقط
+
+                                productDao.update(
+                                    product.copy(
+                                        quantity =
+                                            product.quantity - item.quantity
+                                    )
+                                )
+                            }
+
+                            // تحديث رصيد العميل المسجل
+
+                            if (finalCustomer != null) {
+
+                                customerDao.update(
+                                    finalCustomer.copy(
+
+                                        totalPurchases =
+                                            finalCustomer.totalPurchases + total,
+
+                                        totalPaid =
+                                            finalCustomer.totalPaid + paid
+                                    )
+                                )
+                            }
                         }
 
-                        if (
-                            discountText.toDoubleOrNull() == null ||
-                            discount
+                        // تنظيف الفاتورة بعد نجاح الحفظ
+
+                        cart = emptyList()
+
+                        paidText = ""
+                        discountText = "0"
+
+                        customerName = ""
+                        selectedCustomer = null
+
+                        message =
+                            "تم حفظ فاتورة البيع وخصم المخزون وتحديث رصيد العميل بنجاح"
+
+                    } catch (e: Exception) {
+
+                        message =
+                            "حدث خطأ أثناء حفظ الفاتورة: ${
+                                e.message ?: "خطأ غير معروف"
+                            }"
+
+                    } finally {
+
+                        saving = false
+                    }
+                }
+            },
+
+            enabled = !saving,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+
+            Text(
+                if (saving)
+                    "جارٍ الحفظ..."
+                else
+                    "حفظ فاتورة البيع"
+            )
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Text(
+            "آخر فواتير المبيعات",
+            style = MaterialTheme.typography.titleMedium
+        )
+
+        purchasesListPlaceholder()
+        
+        sales.take(5).forEach { sale ->
+
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp)
+            ) {
+
+                Column(
+                    modifier = Modifier.padding(12.dp)
+                ) {
+
+                    Text("رقم الفاتورة: ${sale.invoiceNumber}")
+
+                    Text("العميل: ${sale.customerName}")
+
+                    Text("الإجمالي: ${formatMoney(sale.total)}")
+
+                    Text("المدفوع: ${formatMoney(sale.paid)}")
+
+                    Text("المتبقي: ${formatMoney(sale.remaining)}")
+
+                    Text("الحالة: ${sale.paymentStatus}")
+                }
+            }
+        }
+    }
+
+    // نافذة اختيار العميل المسجل
+
+    if (showCustomerDialog) {
+
+        AlertDialog(
+            onDismissRequest = {
+                showCustomerDialog = false
+            },
+
+            title = {
+                Text("اختيار العميل")
+            },
+
+            text = {
+
+                if (customers.isEmpty()) {
+
+                    Text("لا يوجد عملاء مسجلون")
+
+                } else {
+
+                    LazyColumn(
+                        modifier = Modifier.heightIn(max = 400.dp)
+                    ) {
+
+                        items(
+                            customers,
+                            key = { it.id }
+                        ) { customer ->
+
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+
+                                        selectedCustomer = customer
+                                        customerName = ""
+                                        showCustomerDialog = false
+                                    }
+                                    .padding(12.dp)
+                            ) {
+
+                                Text(
+                                    customer.name,
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+
+                                Text("الهاتف: ${customer.phone}")
+                            }
+
+                            HorizontalDivider()
+                        }
+                    }
+                }
+            },
+
+            confirmButton = {
+
+                TextButton(
+                    onClick = {
+                        showCustomerDialog = false
+                    }
+                ) {
+                    Text("إغلاق")
+                }
+            }
+        )
+    }
+}
