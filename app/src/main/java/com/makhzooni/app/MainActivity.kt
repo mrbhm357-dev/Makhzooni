@@ -26,6 +26,7 @@ import com.makhzooni.app.screens.BackupScreen
 import com.makhzooni.app.screens.ExpiryScreen
 import com.makhzooni.app.screens.AppearanceSettingsScreen
 import com.makhzooni.app.screens.InventoryComparisonScreen
+import com.makhzooni.app.screens.StockMovementScreen
 
 class MainActivity : ComponentActivity() {
 
@@ -179,6 +180,10 @@ fun MakhzooniApp() {
                         InventoryComparisonScreen()
                     }
 
+                    "stock_movements" -> {
+                        StockMovementScreen()
+                    }
+
                     "reports" -> {
                         ReportsScreen()
                     }
@@ -264,3 +269,7 @@ fun MissingInventoryScreen(
             onClick = onBack,
             modifier = Modifier.padding(top = 20.dp)
         ) {
+            Text("رجوع")
+        }
+    }
+}
