@@ -16,142 +16,158 @@ import androidx.compose.ui.unit.sp
 
 import com.makhzooni.app.screens.ProductsScreen
 import com.makhzooni.app.screens.InventoryScreen
+import com.makhzooni.app.screens.InventoryDetailsScreen
 
 class MainActivity : ComponentActivity() {
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-
-        setContent {
-            MakhzooniApp()
-        }
-    }
+override fun onCreate(savedInstanceState: Bundle?) {
+super.onCreate(savedInstanceState)
+setContent {
+MakhzooniApp()
+}
+}
 }
 
 @Composable
 fun MakhzooniApp() {
 
-    var currentScreen by remember {
-        mutableStateOf("home")
-    }
+var currentScreen by remember { mutableStateOf("home") }
+var currentInventoryId by remember { mutableStateOf<Int?>(null) }
 
-    BackHandler(enabled = currentScreen != "home") {
+BackHandler(enabled = currentScreen != "home") {
+    if (currentScreen == "inventory_details") {
+        currentScreen = "inventory"
+        currentInventoryId = null
+    } else {
         currentScreen = "home"
     }
+}
 
-    MaterialTheme {
-
-        CompositionLocalProvider(
-            LocalLayoutDirection provides LayoutDirection.Rtl
+MaterialTheme {
+    CompositionLocalProvider(
+        LocalLayoutDirection provides LayoutDirection.Rtl
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background
         ) {
+            when (currentScreen) {
 
-            Surface(
-                modifier = Modifier.fillMaxSize(),
-                color = MaterialTheme.colorScheme.background
-            ) {
+                "home" -> HomeScreen(
+                    onNavigate = { currentScreen = it }
+                )
 
-                when (currentScreen) {
+                "products" -> ProductsScreen()
 
-                    "home" -> HomeScreen(
-                        onNavigate = {
-                            currentScreen = it
-                        }
-                    )
+                "inventory" -> InventoryScreen(
+                    onOpenInventory = { inventoryId ->
+                        currentInventoryId = inventoryId
+                        currentScreen = "inventory_details"
+                    }
+                )
 
-                    "products" -> ProductsScreen()
+                "inventory_details" -> {
+                    val inventoryId = currentInventoryId
 
-                    "inventory" -> InventoryScreen()
-
-                    "reports" -> FeatureScreen(
-                        title = "تقارير الجرد"
-                    )
-
-                    else -> HomeScreen(
-                        onNavigate = {
-                            currentScreen = it
-                        }
-                    )
+                    if (inventoryId != null) {
+                        InventoryDetailsScreen(
+                            inventoryCountId = inventoryId,
+                            onBack = {
+                                currentInventoryId = null
+                                currentScreen = "inventory"
+                            }
+                        )
+                    } else {
+                        currentScreen = "inventory"
+                    }
                 }
+
+                "reports" -> FeatureScreen(
+                    title = "تقارير الجرد"
+                )
+
+                else -> HomeScreen(
+                    onNavigate = { currentScreen = it }
+                )
             }
         }
     }
 }
 
+}
+
 @Composable
-fun HomeScreen(
-    onNavigate: (String) -> Unit
+fun HomeScreen(onNavigate: (String) -> Unit) {
+
+Column(
+    modifier = Modifier
+        .fillMaxSize()
+        .padding(24.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.Center
 ) {
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
+    Text(
+        text = "مخزوني",
+        fontSize = 34.sp
+    )
 
-        Text(
-            text = "مخزوني",
-            fontSize = 34.sp
-        )
+    Spacer(modifier = Modifier.height(8.dp))
 
-        Spacer(modifier = Modifier.height(8.dp))
+    Text("نظام الجرد السنوي وإدارة المخزون")
 
-        Text("نظام الجرد السنوي وإدارة المخزون")
+    Spacer(modifier = Modifier.height(25.dp))
 
-        Spacer(modifier = Modifier.height(25.dp))
-
-        HomeButton("إدارة المنتجات") {
-            onNavigate("products")
-        }
-
-        HomeButton("الجرد السنوي") {
-            onNavigate("inventory")
-        }
-
-        HomeButton("تقارير الجرد") {
-            onNavigate("reports")
-        }
+    HomeButton("إدارة المنتجات") {
+        onNavigate("products")
     }
+
+    HomeButton("الجرد السنوي") {
+        onNavigate("inventory")
+    }
+
+    HomeButton("تقارير الجرد") {
+        onNavigate("reports")
+    }
+}
+
 }
 
 @Composable
 fun HomeButton(
-    title: String,
-    onClick: () -> Unit
+title: String,
+onClick: () -> Unit
 ) {
 
-    Button(
-        onClick = onClick,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 5.dp)
-    ) {
+Button(
+    onClick = onClick,
+    modifier = Modifier
+        .fillMaxWidth()
+        .padding(vertical = 5.dp)
+) {
+    Text(title)
+}
 
-        Text(title)
-    }
 }
 
 @Composable
-fun FeatureScreen(
-    title: String
+fun FeatureScreen(title: String) {
+
+Column(
+    modifier = Modifier
+        .fillMaxSize()
+        .padding(24.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.Center
 ) {
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
+    Text(
+        text = title,
+        fontSize = 28.sp
+    )
 
-        Text(
-            text = title,
-            fontSize = 28.sp
-        )
+    Spacer(modifier = Modifier.height(20.dp))
 
-        Spacer(modifier = Modifier.height(20.dp))
+    Text("هذه الميزة قيد التطوير")
+}
 
-        Text("هذه الميزة قيد التطوير")
-    }
 }
