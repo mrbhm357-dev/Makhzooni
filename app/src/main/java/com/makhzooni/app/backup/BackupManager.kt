@@ -11,13 +11,10 @@ object BackupManager {
 
     private const val DATABASE_NAME = "makhzooni_database"
 
-    // الإصدار الحالي
     private const val DATABASE_VERSION = 7
 
-    // الإصدارات المدعومة للاستعادة
     private val SUPPORTED_VERSIONS = 6..7
 
-    // إنشاء نسخة احتياطية
     @Synchronized
     fun createBackup(context: Context): File? {
 
@@ -27,7 +24,6 @@ object BackupManager {
 
             val database = AppDatabase.getDatabase(context)
 
-            // فتح قاعدة البيانات ومزامنة بيانات SQLite
             database.openHelper.writableDatabase
                 .query("PRAGMA wal_checkpoint(TRUNCATE)")
                 .use { cursor ->
@@ -37,7 +33,6 @@ object BackupManager {
                     }
                 }
 
-            // إغلاق قاعدة البيانات قبل نسخ الملف
             AppDatabase.closeDatabase()
             databaseClosed = true
 
@@ -49,8 +44,11 @@ object BackupManager {
                 return null
             }
 
+            val externalDirectory =
+                context.getExternalFilesDir(null) ?: context.filesDir
+
             val backupDirectory = File(
-                context.getExternalFilesDir(null),
+                externalDirectory,
                 "MakhzooniBackups"
             )
 
@@ -66,21 +64,14 @@ object BackupManager {
                 "makhzooni_backup_${System.currentTimeMillis()}.db"
             )
 
-            copyFile(
-                databaseFile,
-                backupFile
-            )
+            copyFile(databaseFile, backupFile)
 
-            // التحقق من سلامة النسخة وأنها بالإصدار الحالي
             if (
                 isValidBackup(backupFile) &&
                 getDatabaseVersion(backupFile) == DATABASE_VERSION
             ) {
-
                 backupFile
-
             } else {
-
                 backupFile.delete()
                 null
             }
@@ -91,7 +82,6 @@ object BackupManager {
 
         } finally {
 
-            // إعادة فتح قاعدة البيانات بعد النسخ
             if (databaseClosed) {
 
                 try {
@@ -102,20 +92,26 @@ object BackupManager {
         }
     }
 
-    // استعادة نسخة احتياطية
     @Synchronized
     fun restoreBackup(
         context: Context,
         backupFile: File
     ): Boolean {
 
-        var temporaryFile: File? = null
-        var oldDatabaseFile: File? = null
-        var restoredSuccessfully = false
-
         val databaseFile = context.getDatabasePath(
             DATABASE_NAME
         )
+
+        val directory = databaseFile.parentFile
+            ?: return false
+
+        var temporaryFile: File? = null
+        var oldDatabaseFile: File? = null
+
+        var databaseClosed = false
+        var oldDatabaseMoved = false
+        var newDatabaseInstalled = false
+        var restoredSuccessfully = false
 
         try {
 
@@ -124,13 +120,7 @@ object BackupManager {
                 return false
             }
 
-            val directory = databaseFile.parentFile
-                ?: return false
-
-            if (
-                !directory.exists() &&
-                !directory.mkdirs()
-            ) {
+            if (!directory.exists() && !directory.mkdirs()) {
                 return false
             }
 
@@ -139,6 +129,8 @@ object BackupManager {
                 directory,
                 "$DATABASE_NAME.restore"
             )
+
+            temporaryFile.delete()
 
             copyFile(
                 backupFile,
@@ -149,7 +141,7 @@ object BackupManager {
                 return false
             }
 
-            // إنشاء نسخة احتياطية من قاعدة البيانات الحالية
+            // التأكد من إنشاء نسخة احتياطية للبيانات الحالية
             val currentBackup = createBackup(context)
 
             if (currentBackup == null) {
@@ -158,11 +150,12 @@ object BackupManager {
 
             // إغلاق قاعدة البيانات
             AppDatabase.closeDatabase()
+            databaseClosed = true
 
             // حذف ملفات SQLite المؤقتة
             deleteDatabaseSideFiles(databaseFile)
 
-            // الاحتفاظ بالقاعدة الحالية للرجوع إليها
+            // الاحتفاظ بالقاعدة الحالية
             if (databaseFile.exists()) {
 
                 oldDatabaseFile = File(
@@ -170,78 +163,95 @@ object BackupManager {
                     "$DATABASE_NAME.old"
                 )
 
-                if (oldDatabaseFile.exists()) {
-                    oldDatabaseFile.delete()
-                }
+                oldDatabaseFile.delete()
 
                 if (!databaseFile.renameTo(oldDatabaseFile)) {
                     return false
                 }
+
+                oldDatabaseMoved = true
             }
 
-            // وضع النسخة المختارة مكان قاعدة البيانات
+            // تثبيت النسخة الجديدة
             if (!temporaryFile.renameTo(databaseFile)) {
-
-                oldDatabaseFile?.renameTo(databaseFile)
-
                 return false
             }
 
-            // التحقق من سلامة قاعدة البيانات بعد الاستعادة
+            newDatabaseInstalled = true
+
+            // التحقق من قاعدة البيانات بعد التثبيت
             if (!isValidBackup(databaseFile)) {
-
-                databaseFile.delete()
-
-                oldDatabaseFile?.renameTo(databaseFile)
-
                 return false
             }
 
             // نجاح الاستعادة
-            oldDatabaseFile?.delete()
-
             restoredSuccessfully = true
+
+            // حذف القاعدة القديمة بعد التأكد من نجاح الاستعادة
+            oldDatabaseFile?.delete()
 
             true
 
         } catch (exception: Exception) {
 
-            // محاولة استرجاع قاعدة البيانات السابقة
-            try {
-
-                if (oldDatabaseFile?.exists() == true) {
-
-                    databaseFile.delete()
-
-                    oldDatabaseFile.renameTo(databaseFile)
-                }
-
-            } catch (_: Exception) {
-            }
-
             false
 
         } finally {
 
+            // تنظيف الملفات المؤقتة
             temporaryFile?.delete()
 
             if (!restoredSuccessfully) {
 
-                // إعادة فتح القاعدة القديمة عند الفشل
+                // محاولة التراجع واستعادة القاعدة القديمة
+                try {
+
+                    if (newDatabaseInstalled && databaseFile.exists()) {
+                        databaseFile.delete()
+                    }
+
+                    if (
+                        oldDatabaseMoved &&
+                        oldDatabaseFile?.exists() == true
+                    ) {
+
+                        if (!oldDatabaseFile.renameTo(databaseFile)) {
+
+                            // لا نحذف النسخة القديمة إذا تعذر إرجاعها
+                            oldDatabaseFile.copyTo(
+                                databaseFile,
+                                overwrite = true
+                            )
+                        }
+                    }
+
+                    deleteDatabaseSideFiles(databaseFile)
+
+                } catch (_: Exception) {
+                }
+            }
+
+            // إعادة فتح قاعدة البيانات عند الفشل
+            if (!restoredSuccessfully && databaseClosed) {
+
                 try {
                     AppDatabase.getDatabase(context)
                 } catch (_: Exception) {
                 }
+            }
 
-            } else {
+            // إبقاء القاعدة مغلقة بعد نجاح الاستعادة
+            if (restoredSuccessfully) {
 
-                // تظل مغلقة حتى يعيد التطبيق فتحها
-                AppDatabase.closeDatabase()
+                try {
+                    AppDatabase.closeDatabase()
+                } catch (_: Exception) {
+                }
             }
         }
     }
 
-    // التحقق من سلامة النسخة الاحتياطية
+    // فحص سلامة قاعدة البيانات
     private fun isValidBackup(file: File): Boolean {
 
         if (!file.exists() || file.length() == 0L) {
@@ -261,7 +271,6 @@ object BackupManager {
             var integrityOk = false
             var version = -1
 
-            // فحص سلامة قاعدة البيانات
             database.rawQuery(
                 "PRAGMA integrity_check",
                 null
@@ -272,7 +281,6 @@ object BackupManager {
                 }
             }
 
-            // قراءة إصدار قاعدة البيانات
             database.rawQuery(
                 "PRAGMA user_version",
                 null
@@ -283,7 +291,9 @@ object BackupManager {
                 }
             }
 
-            integrityOk && version in SUPPORTED_VERSIONS
+            integrityOk &&
+                version in SUPPORTED_VERSIONS &&
+                hasRequiredTables(database)
 
         } catch (exception: Exception) {
 
@@ -292,6 +302,42 @@ object BackupManager {
         } finally {
 
             database?.close()
+        }
+    }
+
+    // التأكد من وجود الجداول الأساسية
+    private fun hasRequiredTables(
+        database: SQLiteDatabase
+    ): Boolean {
+
+        val requiredTables = listOf(
+            "products",
+            "stock_batches",
+            "inventory_counts",
+            "inventory_count_items"
+        )
+
+        return try {
+
+            requiredTables.all { tableName ->
+
+                database.rawQuery(
+                    """
+                    SELECT name
+                    FROM sqlite_master
+                    WHERE type = 'table'
+                    AND name = ?
+                    """.trimIndent(),
+                    arrayOf(tableName)
+                ).use { cursor ->
+
+                    cursor.moveToFirst()
+                }
+            }
+
+        } catch (exception: Exception) {
+
+            false
         }
     }
 
@@ -332,7 +378,7 @@ object BackupManager {
         }
     }
 
-    // نسخ ملف
+    // نسخ الملفات
     private fun copyFile(
         source: File,
         destination: File
