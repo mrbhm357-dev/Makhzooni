@@ -1,7 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+
     <string name="app_name">مخزوني</string>
-    <string name="app_description">نظام إدارة المخزون والصلاحية والمبيعات والمشتريات</string>
+
+    <string name="app_description">نظام إدارة المنتجات والجرد السنوي وتتبع تواريخ الصلاحية</string>
+
     <string name="owner_label">برمجه المهندس ✘⎘𖤍مـرعٓبهٰٰم⇣⎗✘</string>
+
     <string name="owner_phone">+967774400154</string>
+
 </resources>
