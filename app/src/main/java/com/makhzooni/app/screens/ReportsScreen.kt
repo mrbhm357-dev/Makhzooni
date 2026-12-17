@@ -42,7 +42,7 @@ data class InventoryReportData(
     val uncountedProductsCount: Int
         get() = uncountedProducts.size
 
-    // المنتجات المطابقة من المنتجات المعدودة فقط
+    // المنتجات المطابقة
     val matchingProducts: Int
         get() = countedProducts.count {
             it.difference == 0.0
@@ -109,6 +109,7 @@ fun ReportsScreen() {
         mutableIntStateOf(-1)
     }
 
+    // تحميل تقارير الجرد
     LaunchedEffect(inventories) {
 
         loading = true
@@ -220,7 +221,7 @@ fun ReportsScreen() {
                                 modifier = Modifier.padding(vertical = 10.dp)
                             )
 
-                            // نتائج المنتجات المعدودة فقط
+                            // نتائج العد الفعلي
 
                             Text(
                                 "نتائج العد الفعلي",
@@ -258,7 +259,9 @@ fun ReportsScreen() {
 
                             Spacer(modifier = Modifier.height(12.dp))
 
+                            // =========================
                             // تصدير PDF
+                            // =========================
 
                             Button(
                                 onClick = {
@@ -297,13 +300,23 @@ fun ReportsScreen() {
                                                     report.items.forEach { item ->
 
                                                         add("المنتج: ${item.productName}")
-                                                        add("الكمية المسجلة: ${formatQuantity(item.systemQuantity)}")
+
+                                                        add(
+                                                            "الكمية المسجلة: ${
+                                                                formatQuantity(item.systemQuantity)
+                                                            }"
+                                                        )
 
                                                         if (item.isCounted) {
 
-                                                            add("الكمية الفعلية: ${formatQuantity(item.actualQuantity)}")
+                                                            add(
+                                                                "الكمية الفعلية: ${
+                                                                    formatQuantity(item.actualQuantity)
+                                                                }"
+                                                            )
 
                                                             val differenceText = when {
+
                                                                 item.difference < 0 ->
                                                                     "عجز: ${formatQuantity(-item.difference)}"
 
@@ -340,8 +353,11 @@ fun ReportsScreen() {
                                             }
 
                                             exportMessage = if (file != null) {
+
                                                 "تم إنشاء PDF بنجاح:\n${file.absolutePath}"
+
                                             } else {
+
                                                 "تعذر إنشاء ملف PDF"
                                             }
 
@@ -365,7 +381,9 @@ fun ReportsScreen() {
 
                             Spacer(modifier = Modifier.height(8.dp))
 
-                            // تصدير Excel CSV
+                            // =========================
+                            // تصدير Excel XLSX الحقيقي
+                            // =========================
 
                             OutlinedButton(
                                 onClick = {
@@ -381,11 +399,96 @@ fun ReportsScreen() {
                                                 Dispatchers.IO
                                             ) {
 
-                                                val csv = buildString {
+                                                val rows = buildList<List<String>> {
 
-                                                    append('\uFEFF')
+                                                    // عنوان التقرير
+                                                    add(
+                                                        listOf(
+                                                            "تقرير الجرد السنوي",
+                                                            "",
+                                                            ""
+                                                        )
+                                                    )
 
-                                                    appendLine(
+                                                    add(
+                                                        listOf(
+                                                            "اسم الجرد",
+                                                            report.inventory.name
+                                                        )
+                                                    )
+
+                                                    add(
+                                                        listOf(
+                                                            "السنة",
+                                                            report.inventory.year.toString()
+                                                        )
+                                                    )
+
+                                                    add(emptyList())
+
+                                                    // ملخص الجرد
+                                                    add(listOf("ملخص الجرد"))
+
+                                                    add(
+                                                        listOf(
+                                                            "إجمالي المنتجات",
+                                                            report.totalProducts.toString()
+                                                        )
+                                                    )
+
+                                                    add(
+                                                        listOf(
+                                                            "المنتجات التي تم عدّها",
+                                                            report.countedProductsCount.toString()
+                                                        )
+                                                    )
+
+                                                    add(
+                                                        listOf(
+                                                            "المنتجات التي لم يتم عدّها",
+                                                            report.uncountedProductsCount.toString()
+                                                        )
+                                                    )
+
+                                                    add(
+                                                        listOf(
+                                                            "المنتجات المطابقة",
+                                                            report.matchingProducts.toString()
+                                                        )
+                                                    )
+
+                                                    add(
+                                                        listOf(
+                                                            "منتجات العجز",
+                                                            report.shortageProducts.toString()
+                                                        )
+                                                    )
+
+                                                    add(
+                                                        listOf(
+                                                            "منتجات الزيادة",
+                                                            report.surplusProducts.toString()
+                                                        )
+                                                    )
+
+                                                    add(
+                                                        listOf(
+                                                            "إجمالي العجز",
+                                                            formatQuantity(report.totalShortage)
+                                                        )
+                                                    )
+
+                                                    add(
+                                                        listOf(
+                                                            "إجمالي الزيادة",
+                                                            formatQuantity(report.totalSurplus)
+                                                        )
+                                                    )
+
+                                                    add(emptyList())
+
+                                                    // عناوين تفاصيل المنتجات
+                                                    add(
                                                         listOf(
                                                             "اسم المنتج",
                                                             "الكمية المسجلة",
@@ -394,14 +497,15 @@ fun ReportsScreen() {
                                                             "النتيجة",
                                                             "حالة العد",
                                                             "الملاحظات"
-                                                        ).joinToString(",")
+                                                        )
                                                     )
 
+                                                    // تفاصيل المنتجات
                                                     report.items.forEach { item ->
 
-                                                        val result: String
                                                         val actualQuantity: String
                                                         val difference: String
+                                                        val result: String
                                                         val countStatus: String
 
                                                         if (item.isCounted) {
@@ -413,6 +517,7 @@ fun ReportsScreen() {
                                                                 formatQuantity(item.difference)
 
                                                             result = when {
+
                                                                 item.difference < 0 ->
                                                                     "عجز"
 
@@ -433,47 +538,33 @@ fun ReportsScreen() {
                                                             countStatus = "لم يتم العد"
                                                         }
 
-                                                        val columns = listOf(
-                                                            item.productName,
-                                                            formatQuantity(item.systemQuantity),
-                                                            actualQuantity,
-                                                            difference,
-                                                            result,
-                                                            countStatus,
-                                                            item.notes
-                                                        )
-
-                                                        appendLine(
-                                                            columns.joinToString(",") {
-                                                                "\"${it.replace("\"", "\"\"")}\""
-                                                            }
+                                                        add(
+                                                            listOf(
+                                                                item.productName,
+                                                                formatQuantity(item.systemQuantity),
+                                                                actualQuantity,
+                                                                difference,
+                                                                result,
+                                                                countStatus,
+                                                                item.notes
+                                                            )
                                                         )
                                                     }
-
-                                                    appendLine()
-
-                                                    appendLine("\"اسم الجرد\",\"${report.inventory.name}\"")
-                                                    appendLine("\"السنة\",\"${report.inventory.year}\"")
-                                                    appendLine("\"إجمالي المنتجات\",\"${report.totalProducts}\"")
-                                                    appendLine("\"المنتجات التي تم عدّها\",\"${report.countedProductsCount}\"")
-                                                    appendLine("\"المنتجات التي لم يتم عدّها\",\"${report.uncountedProductsCount}\"")
-                                                    appendLine("\"المنتجات المطابقة\",\"${report.matchingProducts}\"")
-                                                    appendLine("\"منتجات العجز\",\"${report.shortageProducts}\"")
-                                                    appendLine("\"منتجات الزيادة\",\"${report.surplusProducts}\"")
-                                                    appendLine("\"إجمالي العجز\",\"${formatQuantity(report.totalShortage)}\"")
-                                                    appendLine("\"إجمالي الزيادة\",\"${formatQuantity(report.totalSurplus)}\"")
                                                 }
 
-                                                ExportManager.exportText(
+                                                ExportManager.exportExcel(
                                                     context = context,
-                                                    fileName = "inventory_${report.inventory.year}_${report.inventory.id}.csv",
-                                                    content = csv
+                                                    fileName = "inventory_${report.inventory.year}_${report.inventory.id}.xlsx",
+                                                    rows = rows
                                                 )
                                             }
 
                                             exportMessage = if (file != null) {
-                                                "تم إنشاء ملف Excel بنجاح:\n${file.absolutePath}"
+
+                                                "تم إنشاء ملف Excel الحقيقي بنجاح:\n${file.absolutePath}"
+
                                             } else {
+
                                                 "تعذر إنشاء ملف Excel"
                                             }
 
@@ -492,9 +583,10 @@ fun ReportsScreen() {
                                 modifier = Modifier.fillMaxWidth()
                             ) {
 
-                                Text("تصدير Excel (CSV)")
+                                Text("تصدير Excel (XLSX)")
                             }
 
+                            // رسالة التصدير
                             if (exportMessage.isNotBlank()) {
 
                                 Spacer(modifier = Modifier.height(8.dp))
@@ -512,6 +604,10 @@ fun ReportsScreen() {
         }
     }
 }
+
+// =========================
+// صف بيانات التقرير
+// =========================
 
 @Composable
 private fun ReportRow(
@@ -534,6 +630,10 @@ private fun ReportRow(
         )
     }
 }
+
+// =========================
+// تنسيق الكميات
+// =========================
 
 private fun formatQuantity(value: Double): String {
 
