@@ -6,9 +6,6 @@ class StockBatchRepository(
     private val database: AppDatabase
 ) {
 
-    /**
-     * تسجيل دفعة جديدة عند شراء منتج.
-     */
     suspend fun addBatch(
         productId: Int,
         purchaseId: Int?,
@@ -29,9 +26,7 @@ class StockBatchRepository(
 
             val product = database.productDao()
                 .getProductById(productId)
-                ?: throw IllegalArgumentException(
-                    "المنتج غير موجود"
-                )
+                ?: throw IllegalArgumentException("المنتج غير موجود")
 
             val batch = StockBatch(
                 productId = productId,
@@ -41,8 +36,7 @@ class StockBatchRepository(
                 expiryDate = expiryDate
             )
 
-            val batchId = database.stockBatchDao()
-                .insert(batch)
+            val batchId = database.stockBatchDao().insert(batch)
 
             database.productDao().updateProduct(
                 product.copy(
@@ -55,9 +49,6 @@ class StockBatchRepository(
         }
     }
 
-    /**
-     * صرف الكمية من أقرب دفعات انتهاء الصلاحية أولاً.
-     */
     suspend fun consumeStock(
         productId: Int,
         quantity: Double
@@ -71,29 +62,22 @@ class StockBatchRepository(
 
             val product = database.productDao()
                 .getProductById(productId)
-                ?: throw IllegalArgumentException(
-                    "المنتج غير موجود"
-                )
+                ?: throw IllegalArgumentException("المنتج غير موجود")
 
             require(product.quantity >= quantity) {
                 "الكمية المتوفرة غير كافية"
             }
 
             val batches = database.stockBatchDao()
-                .getBatchesByProduct(productId)
-
-            // لا يمكن جمع Flow مباشرة؛ نقرأ الدفعات من الاستعلام المخصص.
-            val availableBatches = database.stockBatchDao()
                 .getBatchesForConsumption(productId)
 
-            val batchQuantity = availableBatches.sumOf {
+            val batchQuantity = batches.sumOf {
                 it.quantity
             }
 
-            // الكميات القديمة التي لم تُسجل ضمن دفعات.
             var remaining = quantity
 
-            for (batch in availableBatches) {
+            for (batch in batches) {
 
                 if (remaining <= 0) break
 
@@ -108,7 +92,6 @@ class StockBatchRepository(
                 remaining -= used
             }
 
-            // السماح بصرف المخزون القديم غير المسجل في دفعات.
             val legacyQuantity = (
                 product.quantity - batchQuantity
             ).coerceAtLeast(0.0)
