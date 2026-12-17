@@ -46,8 +46,10 @@ fun ProductsScreen(
     var selectedProduct by remember { mutableStateOf<Product?>(null) }
     var deleteProduct by remember { mutableStateOf<Product?>(null) }
 
-    var deleteMessage by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf<String?>(null) }
+
     var isCheckingDelete by remember { mutableStateOf(false) }
+    var isSaving by remember { mutableStateOf(false) }
 
     val batchQuantityMap = remember(batchTotals) {
         batchTotals.associate {
@@ -57,7 +59,7 @@ fun ProductsScreen(
 
     val filteredProducts = products.filter {
         it.name.contains(search, ignoreCase = true) ||
-        (it.barcode ?: "").contains(search)
+            (it.barcode ?: "").contains(search, ignoreCase = true)
     }
 
     Scaffold(
@@ -150,46 +152,68 @@ fun ProductsScreen(
         }
     }
 
+    // إضافة أو تعديل منتج
     if (showDialog) {
 
         ProductDialog(
             product = selectedProduct,
             onDismiss = {
-                showDialog = false
+                if (!isSaving) {
+                    showDialog = false
+                }
             },
             onSave = { product ->
 
-                scope.launch {
+                if (!isSaving) {
 
-                    if (selectedProduct == null) {
-                        dao.insertProduct(product)
-                    } else {
-                        dao.updateProduct(product)
+                    scope.launch {
+
+                        isSaving = true
+
+                        try {
+
+                            if (selectedProduct == null) {
+                                dao.insertProduct(product)
+                                message = "تمت إضافة المنتج بنجاح."
+                            } else {
+                                dao.updateProduct(product)
+                                message = "تم تعديل المنتج بنجاح."
+                            }
+
+                            showDialog = false
+
+                        } catch (e: Exception) {
+
+                            message =
+                                "تعذر حفظ المنتج:\n${e.message ?: "خطأ غير معروف"}"
+
+                        } finally {
+
+                            isSaving = false
+                        }
                     }
                 }
-
-                showDialog = false
             }
         )
     }
 
-    // رسالة منع الحذف أو نتيجة العملية
-    deleteMessage?.let { message ->
+    // رسائل العمليات
+    message?.let { text ->
 
         AlertDialog(
             onDismissRequest = {
-                deleteMessage = null
+                message = null
             },
             title = {
                 Text("تنبيه")
             },
             text = {
-                Text(message)
+                Text(text)
             },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        deleteMessage = null
+                        message = null
                     }
                 ) {
                     Text("حسناً")
@@ -232,7 +256,7 @@ fun ProductsScreen(
 
                                     if (batchCount > 0) {
 
-                                        deleteMessage =
+                                        message =
                                             "لا يمكن حذف هذا المنتج لأنه مرتبط بـ $batchCount دفعة مسجلة.\n\n" +
                                             "يجب التعامل مع الدفعات أولاً حتى لا نفقد بيانات المخزون."
 
@@ -240,14 +264,13 @@ fun ProductsScreen(
 
                                         dao.deleteProduct(product)
 
-                                        deleteMessage =
-                                            "تم حذف المنتج بنجاح."
+                                        message = "تم حذف المنتج بنجاح."
                                     }
 
                                 } catch (e: Exception) {
 
-                                    deleteMessage =
-                                        "تعذر حذف المنتج بسبب خطأ:\n${e.message ?: "خطأ غير معروف"}"
+                                    message =
+                                        "تعذر حذف المنتج:\n${e.message ?: "خطأ غير معروف"}"
 
                                 } finally {
 
@@ -352,6 +375,8 @@ fun ProductCard(
                 )
             }
 
+            // هذا التاريخ قديم ومحفوظ في جدول المنتجات.
+            // متابعة الصلاحية الفعلية تتم من خلال الدفعات.
             product.expiryDate?.let { timestamp ->
 
                 val date = LocalDate.ofInstant(
@@ -359,7 +384,7 @@ fun ProductCard(
                     ZoneId.systemDefault()
                 )
 
-                Text("تاريخ الصلاحية: $date")
+                Text("تاريخ الصلاحية القديم للمنتج: $date")
             }
 
             Row(
@@ -502,7 +527,7 @@ fun ProductDialog(
 
                     item {
                         ProductInput(
-                            name = "تاريخ الصلاحية (YYYY-MM-DD)",
+                            name = "تاريخ الصلاحية القديم (YYYY-MM-DD)",
                             value = expiryDate,
                             onValueChange = {
                                 expiryDate = it
@@ -516,7 +541,8 @@ fun ProductDialog(
 
                             Text(
                                 text = error,
-                                color = MaterialTheme.colorScheme.error
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(top = 8.dp)
                             )
                         }
                     }
@@ -538,15 +564,15 @@ fun ProductDialog(
 
                     val qty = quantity.toDoubleOrNull()
 
-                    if (qty == null || qty < 0) {
-                        error = "يرجى إدخال كمية صحيحة"
+                    if (qty == null || !qty.isFinite() || qty < 0) {
+                        error = "يرجى إدخال كمية صحيحة غير سالبة"
                         return@TextButton
                     }
 
                     val minimum = minQuantity.toDoubleOrNull()
 
-                    if (minimum == null || minimum < 0) {
-                        error = "يرجى إدخال الحد الأدنى بشكل صحيح"
+                    if (minimum == null || !minimum.isFinite() || minimum < 0) {
+                        error = "يرجى إدخال حد أدنى صحيح غير سالب"
                         return@TextButton
                     }
 
@@ -559,7 +585,7 @@ fun ProductDialog(
                         try {
 
                             LocalDate.parse(
-                                expiryDate,
+                                expiryDate.trim(),
                                 DateTimeFormatter.ISO_LOCAL_DATE
                             )
                                 .atStartOfDay(ZoneId.systemDefault())
@@ -577,7 +603,7 @@ fun ProductDialog(
                         Product(
                             id = product?.id ?: 0,
                             name = productName,
-                            barcode = barcode.ifBlank { null },
+                            barcode = barcode.trim().ifBlank { null },
                             category = category.trim(),
                             quantity = qty,
                             purchasePrice = product?.purchasePrice ?: 0.0,
