@@ -11,18 +11,19 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     entities = [
         Product::class,
         Customer::class,
-        Supplier::class
+        Supplier::class,
+        Sale::class,
+        SaleItem::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
 
     abstract fun productDao(): ProductDao
-
     abstract fun customerDao(): CustomerDao
-
     abstract fun supplierDao(): SupplierDao
+    abstract fun saleDao(): SaleDao
 
     companion object {
 
@@ -30,7 +31,6 @@ abstract class AppDatabase : RoomDatabase() {
         private var INSTANCE: AppDatabase? = null
 
         private val MIGRATION_1_2 = object : Migration(1, 2) {
-
             override fun migrate(db: SupportSQLiteDatabase) {
 
                 db.execSQL("""
@@ -62,6 +62,40 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS sales (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        invoiceNumber TEXT NOT NULL,
+                        customerId INTEGER,
+                        customerName TEXT NOT NULL,
+                        subtotal REAL NOT NULL,
+                        discount REAL NOT NULL,
+                        total REAL NOT NULL,
+                        paid REAL NOT NULL,
+                        remaining REAL NOT NULL,
+                        paymentStatus TEXT NOT NULL,
+                        notes TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL
+                    )
+                """)
+
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS sale_items (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        saleId INTEGER NOT NULL,
+                        productId INTEGER NOT NULL,
+                        productName TEXT NOT NULL,
+                        quantity REAL NOT NULL,
+                        price REAL NOT NULL,
+                        total REAL NOT NULL
+                    )
+                """)
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
 
             return INSTANCE ?: synchronized(this) {
@@ -71,7 +105,10 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "makhzooni_database"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(
+                        MIGRATION_1_2,
+                        MIGRATION_2_3
+                    )
                     .build()
 
                 INSTANCE = instance
