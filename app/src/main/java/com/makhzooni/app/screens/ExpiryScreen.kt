@@ -3,18 +3,20 @@ package com.makhzooni.app.screens
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import com.makhzooni.app.data.AppDatabase
 import com.makhzooni.app.data.StockBatch
 import com.makhzooni.app.data.Product
 import com.makhzooni.app.expiry.ExpiryManager
-import androidx.compose.ui.platform.LocalContext
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -29,56 +31,61 @@ fun ExpiryScreen() {
         AppDatabase.getDatabase(context)
     }
 
-    val batches by database.stockBatchDao()
-        .getAllBatches()
+    val batchDao = database.stockBatchDao()
+    val productDao = database.productDao()
+
+    val batches by batchDao.getAllBatches()
         .collectAsState(initial = emptyList())
 
-    val products by database.productDao()
-        .getAllProducts()
+    val products by productDao.getAllProducts()
         .collectAsState(initial = emptyList())
+
+    val scope = rememberCoroutineScope()
 
     var selectedFilter by remember {
         mutableStateOf("الكل")
+    }
+
+    var showDialog by remember {
+        mutableStateOf(false)
+    }
+
+    var selectedBatch by remember {
+        mutableStateOf<StockBatch?>(null)
+    }
+
+    var batchToDelete by remember {
+        mutableStateOf<StockBatch?>(null)
     }
 
     val productMap = remember(products) {
         products.associateBy { it.id }
     }
 
-    val today = LocalDate.now()
+    val filteredBatches = batches.filter { batch ->
 
-    val filteredBatches = remember(
-        batches,
-        selectedFilter,
-        today
-    ) {
+        when (selectedFilter) {
 
-        val sorted = ExpiryManager.sortByNearestExpiry(batches)
-
-        sorted.filter { batch ->
-
-            val expiry = batch.expiryDate
-
-            when (selectedFilter) {
-
-                "منتهية" -> {
-                    expiry != null &&
-                    ExpiryManager.isExpired(expiry)
-                }
-
-                "قريبة" -> {
-                    expiry != null &&
-                    ExpiryManager.needsWarning(expiry) &&
-                    !ExpiryManager.isExpired(expiry)
-                }
-
-                "بدون تاريخ" -> {
-                    expiry == null
-                }
-
-                else -> true
+            "منتهية" -> {
+                batch.expiryDate != null &&
+                ExpiryManager.isExpired(batch.expiryDate)
             }
+
+            "قريبة" -> {
+                batch.expiryDate != null &&
+                ExpiryManager.needsWarning(batch.expiryDate) &&
+                !ExpiryManager.isExpired(batch.expiryDate)
+            }
+
+            "بدون تاريخ" -> {
+                batch.expiryDate == null
+            }
+
+            else -> true
         }
+
+    }.let {
+        ExpiryManager.sortByNearestExpiry(it)
     }
 
     val expiredCount = batches.count {
@@ -93,13 +100,26 @@ fun ExpiryScreen() {
     }
 
     Scaffold(
+
         topBar = {
             TopAppBar(
                 title = {
                     Text("متابعة تواريخ الصلاحية")
                 }
             )
+        },
+
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = {
+                    selectedBatch = null
+                    showDialog = true
+                }
+            ) {
+                Text("+")
+            }
         }
+
     ) { padding ->
 
         Column(
@@ -109,7 +129,6 @@ fun ExpiryScreen() {
                 .padding(12.dp)
         ) {
 
-            // ملخص الصلاحية
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -145,7 +164,7 @@ fun ExpiryScreen() {
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
 
                 listOf(
@@ -175,7 +194,6 @@ fun ExpiryScreen() {
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
-
                     Text("لا توجد دفعات في هذا التصنيف")
                 }
 
@@ -192,15 +210,97 @@ fun ExpiryScreen() {
 
                         ExpiryBatchCard(
                             batch = batch,
-                            product = productMap[batch.productId]
+                            product = productMap[batch.productId],
+
+                            onEdit = {
+                                selectedBatch = batch
+                                showDialog = true
+                            },
+
+                            onDelete = {
+                                batchToDelete = batch
+                            }
                         )
                     }
                 }
             }
         }
     }
+
+    // نافذة إضافة أو تعديل دفعة
+    if (showDialog) {
+
+        BatchDialog(
+            products = products,
+            batch = selectedBatch,
+
+            onDismiss = {
+                showDialog = false
+            },
+
+            onSave = { newBatch ->
+
+                scope.launch {
+
+                    if (selectedBatch == null) {
+                        batchDao.insert(newBatch)
+                    } else {
+                        batchDao.update(newBatch)
+                    }
+                }
+
+                showDialog = false
+            }
+        )
+    }
+
+    // تأكيد الحذف
+    batchToDelete?.let { batch ->
+
+        AlertDialog(
+            onDismissRequest = {
+                batchToDelete = null
+            },
+
+            title = {
+                Text("حذف الدفعة")
+            },
+
+            text = {
+                Text("هل تريد حذف هذه الدفعة نهائياً؟")
+            },
+
+            confirmButton = {
+
+                TextButton(
+                    onClick = {
+
+                        scope.launch {
+                            batchDao.delete(batch)
+                        }
+
+                        batchToDelete = null
+                    }
+                ) {
+                    Text("حذف")
+                }
+            },
+
+            dismissButton = {
+
+                TextButton(
+                    onClick = {
+                        batchToDelete = null
+                    }
+                ) {
+                    Text("إلغاء")
+                }
+            }
+        )
+    }
 }
 
+// بطاقة الإحصائيات
 @Composable
 fun SummaryCard(
     title: String,
@@ -208,22 +308,14 @@ fun SummaryCard(
     modifier: Modifier = Modifier
 ) {
 
-    Card(
-        modifier = modifier
-    ) {
+    Card(modifier = modifier) {
 
         Column(
-            modifier = Modifier
-                .padding(10.dp),
+            modifier = Modifier.padding(10.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
 
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodySmall
-            )
-
-            Spacer(modifier = Modifier.height(5.dp))
+            Text(title)
 
             Text(
                 text = count.toString(),
@@ -234,47 +326,42 @@ fun SummaryCard(
     }
 }
 
+// بطاقة الدفعة
 @Composable
 fun ExpiryBatchCard(
     batch: StockBatch,
-    product: Product?
+    product: Product?,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
 ) {
 
     val expiryDate = batch.expiryDate
 
-    val status: String
-    val remainingDays: Long?
+    val remainingDays = expiryDate?.let {
+        ExpiryManager.getDaysRemaining(it)
+    }
 
-    if (expiryDate == null) {
+    val status = when {
 
-        status = "لا يوجد تاريخ صلاحية"
-        remainingDays = null
+        expiryDate == null ->
+            "لا يوجد تاريخ صلاحية"
 
-    } else {
+        ExpiryManager.isExpired(expiryDate) ->
+            "منتهية الصلاحية"
 
-        remainingDays = ExpiryManager.getDaysRemaining(expiryDate)
+        ExpiryManager.expiresToday(expiryDate) ->
+            "تنتهي اليوم"
 
-        status = when {
+        ExpiryManager.needsWarning(expiryDate) ->
+            "قريبة الانتهاء"
 
-            ExpiryManager.isExpired(expiryDate) ->
-                "منتهية الصلاحية"
-
-            ExpiryManager.expiresToday(expiryDate) ->
-                "تنتهي اليوم"
-
-            ExpiryManager.needsWarning(expiryDate) ->
-                "قريبة الانتهاء"
-
-            else ->
-                "صالحة"
-        }
+        else ->
+            "صالحة"
     }
 
     val statusColor = when (status) {
 
-        "منتهية الصلاحية" ->
-            MaterialTheme.colorScheme.error
-
+        "منتهية الصلاحية",
         "تنتهي اليوم" ->
             MaterialTheme.colorScheme.error
 
@@ -294,12 +381,10 @@ fun ExpiryBatchCard(
         ) {
 
             Text(
-                text = product?.name ?: "منتج محذوف أو غير معروف",
+                text = product?.name ?: "منتج غير معروف",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
-
-            Spacer(modifier = Modifier.height(8.dp))
 
             Text("رقم الدفعة: ${batch.id}")
 
@@ -327,13 +412,260 @@ fun ExpiryBatchCard(
                 )
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             Text(
                 text = status,
                 color = statusColor,
                 fontWeight = FontWeight.Bold
             )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+
+                TextButton(onClick = onEdit) {
+                    Text("تعديل")
+                }
+
+                TextButton(onClick = onDelete) {
+                    Text(
+                        "حذف",
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
         }
     }
+}
+
+// نافذة إضافة وتعديل الدفعات
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BatchDialog(
+    products: List<Product>,
+    batch: StockBatch?,
+    onDismiss: () -> Unit,
+    onSave: (StockBatch) -> Unit
+) {
+
+    var selectedProduct by remember(batch, products) {
+        mutableStateOf(
+            products.firstOrNull {
+                it.id == batch?.productId
+            } ?: products.firstOrNull()
+        )
+    }
+
+    var quantity by remember(batch) {
+        mutableStateOf(batch?.quantity?.toString() ?: "")
+    }
+
+    var expiryDate by remember(batch) {
+
+        mutableStateOf(
+            batch?.expiryDate?.let {
+
+                Instant.ofEpochMilli(it)
+                    .atZone(ZoneId.systemDefault())
+                    .toLocalDate()
+                    .toString()
+
+            } ?: ""
+        )
+    }
+
+    var expanded by remember {
+        mutableStateOf(false)
+    }
+
+    var error by remember {
+        mutableStateOf("")
+    }
+
+    AlertDialog(
+
+        onDismissRequest = onDismiss,
+
+        title = {
+            Text(
+                if (batch == null) {
+                    "إضافة دفعة جديدة"
+                } else {
+                    "تعديل الدفعة"
+                }
+            )
+        },
+
+        text = {
+
+            Column {
+
+                if (products.isEmpty()) {
+
+                    Text("يجب إضافة منتج أولاً")
+
+                } else {
+
+                    ExposedDropdownMenuBox(
+                        expanded = expanded,
+                        onExpandedChange = {
+                            expanded = !expanded
+                        }
+                    ) {
+
+                        OutlinedTextField(
+                            value = selectedProduct?.name ?: "",
+                            onValueChange = {},
+                            readOnly = true,
+                            label = {
+                                Text("اختر المنتج")
+                            },
+                            trailingIcon = {
+                                ExposedDropdownMenuDefaults.TrailingIcon(
+                                    expanded = expanded
+                                )
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .menuAnchor()
+                        )
+
+                        ExposedDropdownMenu(
+                            expanded = expanded,
+                            onDismissRequest = {
+                                expanded = false
+                            }
+                        ) {
+
+                            products.forEach { product ->
+
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(product.name)
+                                    },
+                                    onClick = {
+                                        selectedProduct = product
+                                        expanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    OutlinedTextField(
+                        value = quantity,
+                        onValueChange = {
+                            quantity = it
+                        },
+                        label = {
+                            Text("كمية الدفعة")
+                        },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Decimal
+                        ),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    OutlinedTextField(
+                        value = expiryDate,
+                        onValueChange = {
+                            expiryDate = it
+                        },
+                        label = {
+                            Text("تاريخ الصلاحية YYYY-MM-DD")
+                        },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Text(
+                        "اترك تاريخ الصلاحية فارغاً إذا لم يكن محدداً."
+                    )
+                }
+
+                if (error.isNotEmpty()) {
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Text(
+                        text = error,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        },
+
+        confirmButton = {
+
+            TextButton(
+                onClick = {
+
+                    val product = selectedProduct
+
+                    if (product == null) {
+                        error = "يرجى اختيار المنتج"
+                        return@TextButton
+                    }
+
+                    val qty = quantity.toDoubleOrNull()
+
+                    if (qty == null || qty <= 0) {
+                        error = "أدخل كمية صحيحة أكبر من صفر"
+                        return@TextButton
+                    }
+
+                    val expiry = if (expiryDate.isBlank()) {
+
+                        null
+
+                    } else {
+
+                        try {
+
+                            LocalDate.parse(expiryDate)
+                                .atStartOfDay(ZoneId.systemDefault())
+                                .toInstant()
+                                .toEpochMilli()
+
+                        } catch (e: Exception) {
+
+                            error = "صيغة التاريخ غير صحيحة"
+                            return@TextButton
+                        }
+                    }
+
+                    onSave(
+                        StockBatch(
+                            id = batch?.id ?: 0,
+                            productId = product.id,
+                            purchaseId = batch?.purchaseId,
+                            quantity = qty,
+                            purchasePrice = batch?.purchasePrice ?: 0.0,
+                            expiryDate = expiry,
+                            createdAt = batch?.createdAt
+                                ?: System.currentTimeMillis()
+                        )
+                    )
+                }
+            ) {
+                Text("حفظ")
+            }
+        },
+
+        dismissButton = {
+
+            TextButton(onClick = onDismiss) {
+                Text("إلغاء")
+            }
+        }
+    )
 }
