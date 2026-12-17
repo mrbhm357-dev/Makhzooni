@@ -15,9 +15,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         Sale::class,
         SaleItem::class,
         Purchase::class,
-        PurchaseItem::class
+        PurchaseItem::class,
+        StockBatch::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -27,6 +28,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun supplierDao(): SupplierDao
     abstract fun saleDao(): SaleDao
     abstract fun purchaseDao(): PurchaseDao
+    abstract fun stockBatchDao(): StockBatchDao
 
     companion object {
 
@@ -134,6 +136,23 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS stock_batches (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        productId INTEGER NOT NULL,
+                        purchaseId INTEGER,
+                        quantity REAL NOT NULL,
+                        purchasePrice REAL NOT NULL,
+                        expiryDate INTEGER,
+                        createdAt INTEGER NOT NULL
+                    )
+                """)
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
 
             return INSTANCE ?: synchronized(this) {
@@ -146,7 +165,8 @@ abstract class AppDatabase : RoomDatabase() {
                     .addMigrations(
                         MIGRATION_1_2,
                         MIGRATION_2_3,
-                        MIGRATION_3_4
+                        MIGRATION_3_4,
+                        MIGRATION_4_5
                     )
                     .build()
 
