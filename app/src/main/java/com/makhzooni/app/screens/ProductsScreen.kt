@@ -48,7 +48,9 @@ fun ProductsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("إدارة المنتجات") },
+                title = {
+                    Text("إدارة المنتجات")
+                },
                 navigationIcon = {
                     TextButton(onClick = onBack) {
                         Text("رجوع")
@@ -77,9 +79,13 @@ fun ProductsScreen(
 
             OutlinedTextField(
                 value = search,
-                onValueChange = { search = it },
+                onValueChange = {
+                    search = it
+                },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("ابحث عن منتج أو باركود") },
+                label = {
+                    Text("ابحث عن منتج أو باركود")
+                },
                 singleLine = true
             )
 
@@ -128,6 +134,7 @@ fun ProductsScreen(
         }
     }
 
+    // إضافة أو تعديل منتج
     if (showDialog) {
 
         ProductDialog(
@@ -138,6 +145,7 @@ fun ProductsScreen(
             onSave = { product ->
 
                 scope.launch {
+
                     if (selectedProduct == null) {
                         dao.insertProduct(product)
                     } else {
@@ -150,6 +158,7 @@ fun ProductsScreen(
         )
     }
 
+    // تأكيد حذف المنتج
     deleteProduct?.let { product ->
 
         AlertDialog(
@@ -163,11 +172,14 @@ fun ProductsScreen(
                 Text("هل تريد حذف ${product.name}؟")
             },
             confirmButton = {
+
                 TextButton(
                     onClick = {
+
                         scope.launch {
                             dao.deleteProduct(product)
                         }
+
                         deleteProduct = null
                     }
                 ) {
@@ -175,6 +187,7 @@ fun ProductsScreen(
                 }
             },
             dismissButton = {
+
                 TextButton(
                     onClick = {
                         deleteProduct = null
@@ -187,6 +200,7 @@ fun ProductsScreen(
     }
 }
 
+// بطاقة المنتج
 @Composable
 fun ProductCard(
     product: Product,
@@ -208,30 +222,36 @@ fun ProductCard(
                 fontWeight = FontWeight.Bold
             )
 
-            Text("الباركود: ${product.barcode ?: "غير محدد"}")
+            Spacer(modifier = Modifier.height(5.dp))
 
-            Text("التصنيف: ${product.category}")
+            Text(
+                "الباركود: ${product.barcode ?: "غير محدد"}"
+            )
 
-            Text("الكمية: ${product.quantity}")
+            Text(
+                "التصنيف: ${product.category.ifBlank { "غير محدد" }}"
+            )
 
-            Text("سعر الشراء: ${product.purchasePrice}")
-
-            Text("سعر البيع: ${product.salePrice}")
+            Text(
+                "الكمية المسجلة: ${product.quantity}"
+            )
 
             if (product.quantity <= product.minQuantity) {
+
                 Text(
                     text = "تنبيه: الكمية منخفضة",
                     color = MaterialTheme.colorScheme.error
                 )
             }
 
-            product.expiryDate?.let {
+            product.expiryDate?.let { timestamp ->
+
                 val date = LocalDate.ofInstant(
-                    java.time.Instant.ofEpochMilli(it),
+                    java.time.Instant.ofEpochMilli(timestamp),
                     ZoneId.systemDefault()
                 )
 
-                Text("الصلاحية: $date")
+                Text("تاريخ الصلاحية: $date")
             }
 
             Row(
@@ -245,7 +265,7 @@ fun ProductCard(
 
                 TextButton(onClick = onDelete) {
                     Text(
-                        "حذف",
+                        text = "حذف",
                         color = MaterialTheme.colorScheme.error
                     )
                 }
@@ -254,6 +274,7 @@ fun ProductCard(
     }
 }
 
+// نافذة إضافة وتعديل المنتج
 @Composable
 fun ProductDialog(
     product: Product?,
@@ -277,36 +298,41 @@ fun ProductDialog(
         mutableStateOf(product?.quantity?.toString() ?: "")
     }
 
-    var purchasePrice by remember(product) {
-        mutableStateOf(product?.purchasePrice?.toString() ?: "")
-    }
-
-    var salePrice by remember(product) {
-        mutableStateOf(product?.salePrice?.toString() ?: "")
-    }
-
     var minQuantity by remember(product) {
         mutableStateOf(product?.minQuantity?.toString() ?: "")
     }
 
     var expiryDate by remember(product) {
+
         mutableStateOf(
             product?.expiryDate?.let {
+
                 LocalDate.ofInstant(
                     java.time.Instant.ofEpochMilli(it),
                     ZoneId.systemDefault()
                 ).toString()
+
             } ?: ""
         )
     }
 
-    var error by remember { mutableStateOf("") }
+    var error by remember {
+        mutableStateOf("")
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
+
         title = {
-            Text(if (product == null) "إضافة منتج" else "تعديل المنتج")
+            Text(
+                if (product == null) {
+                    "إضافة منتج"
+                } else {
+                    "تعديل المنتج"
+                }
+            )
         },
+
         text = {
 
             Column(
@@ -319,7 +345,9 @@ fun ProductDialog(
                         ProductInput(
                             name = "اسم المنتج",
                             value = name,
-                            onValueChange = { name = it }
+                            onValueChange = {
+                                name = it
+                            }
                         )
                     }
 
@@ -327,7 +355,9 @@ fun ProductDialog(
                         ProductInput(
                             name = "الباركود",
                             value = barcode,
-                            onValueChange = { barcode = it }
+                            onValueChange = {
+                                barcode = it
+                            }
                         )
                     }
 
@@ -335,33 +365,19 @@ fun ProductDialog(
                         ProductInput(
                             name = "التصنيف",
                             value = category,
-                            onValueChange = { category = it }
+                            onValueChange = {
+                                category = it
+                            }
                         )
                     }
 
                     item {
                         ProductInput(
-                            name = "الكمية",
+                            name = "الكمية المسجلة",
                             value = quantity,
-                            onValueChange = { quantity = it },
-                            numeric = true
-                        )
-                    }
-
-                    item {
-                        ProductInput(
-                            name = "سعر الشراء",
-                            value = purchasePrice,
-                            onValueChange = { purchasePrice = it },
-                            numeric = true
-                        )
-                    }
-
-                    item {
-                        ProductInput(
-                            name = "سعر البيع",
-                            value = salePrice,
-                            onValueChange = { salePrice = it },
+                            onValueChange = {
+                                quantity = it
+                            },
                             numeric = true
                         )
                     }
@@ -370,7 +386,9 @@ fun ProductDialog(
                         ProductInput(
                             name = "الحد الأدنى للكمية",
                             value = minQuantity,
-                            onValueChange = { minQuantity = it },
+                            onValueChange = {
+                                minQuantity = it
+                            },
                             numeric = true
                         )
                     }
@@ -379,12 +397,16 @@ fun ProductDialog(
                         ProductInput(
                             name = "تاريخ الصلاحية (YYYY-MM-DD)",
                             value = expiryDate,
-                            onValueChange = { expiryDate = it }
+                            onValueChange = {
+                                expiryDate = it
+                            }
                         )
                     }
 
                     item {
+
                         if (error.isNotEmpty()) {
+
                             Text(
                                 text = error,
                                 color = MaterialTheme.colorScheme.error
@@ -394,6 +416,7 @@ fun ProductDialog(
                 }
             }
         },
+
         confirmButton = {
 
             TextButton(
@@ -406,42 +429,102 @@ fun ProductDialog(
                         return@TextButton
                     }
 
-                    val qty = quantity.toDoubleOrNull() ?: 0.0
-                    val buy = purchasePrice.toDoubleOrNull() ?: 0.0
-                    val sell = salePrice.toDoubleOrNull() ?: 0.0
-                    val minimum = minQuantity.toDoubleOrNull() ?: 0.0
+                    val qty = quantity.toDoubleOrNull()
 
-                    if (
-                        qty < 0 || buy < 0 ||
-                        sell < 0 || minimum < 0
-                    ) {
-                        error = "لا يمكن إدخال قيم سالبة"
+                    if (qty == null || qty < 0) {
+                        error = "يرجى إدخال كمية صحيحة"
+                        return@TextButton
+                    }
+
+                    val minimum = minQuantity.toDoubleOrNull()
+
+                    if (minimum == null || minimum < 0) {
+                        error = "يرجى إدخال الحد الأدنى بشكل صحيح"
                         return@TextButton
                     }
 
                     val expiry = if (expiryDate.isBlank()) {
+
                         null
+
                     } else {
+
                         try {
+
                             LocalDate.parse(
                                 expiryDate,
                                 DateTimeFormatter.ISO_LOCAL_DATE
-                            ).atStartOfDay(ZoneId.systemDefault())
+                            )
+                                .atStartOfDay(ZoneId.systemDefault())
                                 .toInstant()
                                 .toEpochMilli()
+
                         } catch (e: Exception) {
-                            error = "صيغة التاريخ غير صحيحة"
+
+                            error = "صيغة التاريخ غير صحيحة، استخدم YYYY-MM-DD"
                             return@TextButton
                         }
                     }
 
                     onSave(
+
                         Product(
                             id = product?.id ?: 0,
                             name = productName,
                             barcode = barcode.ifBlank { null },
-                            category = category,
+                            category = category.trim(),
                             quantity = qty,
-                            purchasePrice = buy,
-                            salePrice = sell,
-                            minQuantity
+
+                            // الحفاظ على بيانات الأسعار القديمة
+                            purchasePrice = product?.purchasePrice ?: 0.0,
+                            salePrice = product?.salePrice ?: 0.0,
+
+                            minQuantity = minimum,
+                            expiryDate = expiry,
+                            createdAt = product?.createdAt
+                                ?: System.currentTimeMillis()
+                        )
+                    )
+                }
+            ) {
+                Text("حفظ")
+            }
+        },
+
+        dismissButton = {
+
+            TextButton(onClick = onDismiss) {
+                Text("إلغاء")
+            }
+        }
+    )
+}
+
+// حقل إدخال موحد
+@Composable
+fun ProductInput(
+    name: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    numeric: Boolean = false
+) {
+
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        label = {
+            Text(name)
+        },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(
+            keyboardType = if (numeric) {
+                KeyboardType.Decimal
+            } else {
+                KeyboardType.Text
+            }
+        )
+    )
+}
