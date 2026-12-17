@@ -18,155 +18,167 @@ import com.makhzooni.app.screens.ProductsScreen
 import com.makhzooni.app.screens.InventoryScreen
 import com.makhzooni.app.screens.InventoryDetailsScreen
 import com.makhzooni.app.screens.ReportsScreen
+import com.makhzooni.app.screens.BackupScreen
 
 class MainActivity : ComponentActivity() {
-override fun onCreate(savedInstanceState: Bundle?) {
-super.onCreate(savedInstanceState)
-setContent {
-MakhzooniApp()
-}
-}
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        setContent {
+            MakhzooniApp()
+        }
+    }
 }
 
 @Composable
 fun MakhzooniApp() {
 
-var currentScreen by remember { mutableStateOf("home") }
-var currentInventoryId by remember { mutableStateOf<Int?>(null) }
+    var currentScreen by remember { mutableStateOf("home") }
+    var currentInventoryId by remember { mutableStateOf<Int?>(null) }
 
-BackHandler(enabled = currentScreen != "home") {
-    if (currentScreen == "inventory_details") {
-        currentScreen = "inventory"
-        currentInventoryId = null
-    } else {
-        currentScreen = "home"
+    BackHandler(enabled = currentScreen != "home") {
+
+        if (currentScreen == "inventory_details") {
+            currentScreen = "inventory"
+            currentInventoryId = null
+        } else {
+            currentScreen = "home"
+        }
     }
-}
 
-MaterialTheme {
-    CompositionLocalProvider(
-        LocalLayoutDirection provides LayoutDirection.Rtl
-    ) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.background
+    MaterialTheme {
+
+        CompositionLocalProvider(
+            LocalLayoutDirection provides LayoutDirection.Rtl
         ) {
-            when (currentScreen) {
 
-                "home" -> HomeScreen(
-                    onNavigate = { currentScreen = it }
-                )
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.background
+            ) {
 
-                "products" -> ProductsScreen()
+                when (currentScreen) {
 
-                "inventory" -> InventoryScreen(
-                    onOpenInventory = { inventoryId ->
-                        currentInventoryId = inventoryId
-                        currentScreen = "inventory_details"
+                    "home" -> HomeScreen(
+                        onNavigate = { currentScreen = it }
+                    )
+
+                    "products" -> ProductsScreen()
+
+                    "inventory" -> InventoryScreen(
+                        onOpenInventory = { inventoryId ->
+                            currentInventoryId = inventoryId
+                            currentScreen = "inventory_details"
+                        }
+                    )
+
+                    "inventory_details" -> {
+
+                        val inventoryId = currentInventoryId
+
+                        if (inventoryId != null) {
+
+                            InventoryDetailsScreen(
+                                inventoryCountId = inventoryId,
+                                onBack = {
+                                    currentInventoryId = null
+                                    currentScreen = "inventory"
+                                }
+                            )
+
+                        } else {
+                            currentScreen = "inventory"
+                        }
                     }
-                )
 
-                "inventory_details" -> {
-                    val inventoryId = currentInventoryId
+                    "reports" -> ReportsScreen()
 
-                    if (inventoryId != null) {
-                        InventoryDetailsScreen(
-                            inventoryCountId = inventoryId,
-                            onBack = {
-                                currentInventoryId = null
-                                currentScreen = "inventory"
-                            }
-                        )
-                    } else {
-                        currentScreen = "inventory"
-                    }
+                    "backup" -> BackupScreen()
+
+                    else -> HomeScreen(
+                        onNavigate = { currentScreen = it }
+                    )
                 }
-
-                "reports" -> ReportsScreen()
-
-                else -> HomeScreen(
-                    onNavigate = { currentScreen = it }
-                )
             }
         }
     }
 }
 
-}
-
 @Composable
 fun HomeScreen(onNavigate: (String) -> Unit) {
 
-Column(
-    modifier = Modifier
-        .fillMaxSize()
-        .padding(24.dp),
-    horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.Center
-) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
 
-    Text(
-        text = "مخزوني",
-        fontSize = 34.sp
-    )
+        Text(
+            text = "مخزوني",
+            fontSize = 34.sp
+        )
 
-    Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
-    Text("نظام الجرد السنوي وإدارة المخزون")
+        Text("نظام الجرد السنوي وإدارة المخزون")
 
-    Spacer(modifier = Modifier.height(25.dp))
+        Spacer(modifier = Modifier.height(25.dp))
 
-    HomeButton("إدارة المنتجات") {
-        onNavigate("products")
+        HomeButton("إدارة المنتجات") {
+            onNavigate("products")
+        }
+
+        HomeButton("الجرد السنوي") {
+            onNavigate("inventory")
+        }
+
+        HomeButton("تقارير الجرد") {
+            onNavigate("reports")
+        }
+
+        HomeButton("النسخ الاحتياطي والاستعادة") {
+            onNavigate("backup")
+        }
     }
-
-    HomeButton("الجرد السنوي") {
-        onNavigate("inventory")
-    }
-
-    HomeButton("تقارير الجرد") {
-        onNavigate("reports")
-    }
-}
-
 }
 
 @Composable
 fun HomeButton(
-title: String,
-onClick: () -> Unit
+    title: String,
+    onClick: () -> Unit
 ) {
 
-Button(
-    onClick = onClick,
-    modifier = Modifier
-        .fillMaxWidth()
-        .padding(vertical = 5.dp)
-) {
-    Text(title)
-}
-
+    Button(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 5.dp)
+    ) {
+        Text(title)
+    }
 }
 
 @Composable
 fun FeatureScreen(title: String) {
 
-Column(
-    modifier = Modifier
-        .fillMaxSize()
-        .padding(24.dp),
-    horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.Center
-) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
 
-    Text(
-        text = title,
-        fontSize = 28.sp
-    )
+        Text(
+            text = title,
+            fontSize = 28.sp
+        )
 
-    Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(20.dp))
 
-    Text("هذه الميزة قيد التطوير")
-}
-
+        Text("هذه الميزة قيد التطوير")
+    }
 }
