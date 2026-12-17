@@ -8,6 +8,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -24,6 +25,7 @@ import com.makhzooni.app.screens.ReportsScreen
 import com.makhzooni.app.screens.BackupScreen
 import com.makhzooni.app.screens.ExpiryScreen
 import com.makhzooni.app.screens.AppearanceSettingsScreen
+import com.makhzooni.app.screens.InventoryComparisonScreen
 
 class MainActivity : ComponentActivity() {
 
@@ -173,6 +175,10 @@ fun MakhzooniApp() {
                         }
                     }
 
+                    "inventory_comparison" -> {
+                        InventoryComparisonScreen()
+                    }
+
                     "reports" -> {
                         ReportsScreen()
                     }
@@ -258,7 +264,3 @@ fun MissingInventoryScreen(
             onClick = onBack,
             modifier = Modifier.padding(top = 20.dp)
         ) {
-            Text("العودة")
-        }
-    }
-}
