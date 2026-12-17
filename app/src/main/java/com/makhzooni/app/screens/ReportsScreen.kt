@@ -17,355 +17,494 @@ import com.makhzooni.app.export.ExportManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
 
 data class InventoryReportData(
-val inventory: InventoryCount,
-val items: List<InventoryCountItem>
+    val inventory: InventoryCount,
+    val items: List<InventoryCountItem>
 ) {
-val totalProducts: Int
-get() = items.size
 
-val matchingProducts: Int
-    get() = items.count { it.difference == 0.0 }
+    // جميع المنتجات الموجودة في الجرد
+    val totalProducts: Int
+        get() = items.size
 
-val shortageProducts: Int
-    get() = items.count { it.difference < 0.0 }
+    // المنتجات التي تم عدّها فعلياً
+    val countedProducts: List<InventoryCountItem>
+        get() = items.filter { it.isCounted }
 
-val surplusProducts: Int
-    get() = items.count { it.difference > 0.0 }
+    // المنتجات التي لم يتم عدّها
+    val uncountedProducts: List<InventoryCountItem>
+        get() = items.filter { !it.isCounted }
 
-val totalShortage: Double
-    get() = items.filter { it.difference < 0.0 }
-        .sumOf { -it.difference }
+    val countedProductsCount: Int
+        get() = countedProducts.size
 
-val totalSurplus: Double
-    get() = items.filter { it.difference > 0.0 }
-        .sumOf { it.difference }
+    val uncountedProductsCount: Int
+        get() = uncountedProducts.size
 
+    // المنتجات المطابقة من المنتجات المعدودة فقط
+    val matchingProducts: Int
+        get() = countedProducts.count {
+            it.difference == 0.0
+        }
+
+    // المنتجات التي بها عجز
+    val shortageProducts: Int
+        get() = countedProducts.count {
+            it.difference < 0.0
+        }
+
+    // المنتجات التي بها زيادة
+    val surplusProducts: Int
+        get() = countedProducts.count {
+            it.difference > 0.0
+        }
+
+    // إجمالي العجز
+    val totalShortage: Double
+        get() = countedProducts
+            .filter { it.difference < 0.0 }
+            .sumOf { -it.difference }
+
+    // إجمالي الزيادة
+    val totalSurplus: Double
+        get() = countedProducts
+            .filter { it.difference > 0.0 }
+            .sumOf { it.difference }
 }
 
 @Composable
 fun ReportsScreen() {
 
-val context = LocalContext.current
+    val context = LocalContext.current
 
-val database = remember {
-    AppDatabase.getDatabase(context)
-}
-
-val inventoryDao = database.inventoryCountDao()
-
-val inventories by inventoryDao.getAllInventoryCounts()
-    .collectAsState(initial = emptyList())
-
-val scope = rememberCoroutineScope()
-
-var reports by remember {
-    mutableStateOf<List<InventoryReportData>>(emptyList())
-}
-
-var loading by remember {
-    mutableStateOf(true)
-}
-
-var errorMessage by remember {
-    mutableStateOf("")
-}
-
-var exportMessage by remember {
-    mutableStateOf("")
-}
-
-var exportingId by remember {
-    mutableIntStateOf(-1)
-}
-
-LaunchedEffect(inventories) {
-    loading = true
-    errorMessage = ""
-
-    try {
-        reports = inventories.map { inventory ->
-            InventoryReportData(
-                inventory = inventory,
-                items = inventoryDao.getItemsOnce(inventory.id)
-            )
-        }
-    } catch (e: Exception) {
-        errorMessage = "تعذر تحميل التقارير: ${e.message}"
+    val database = remember {
+        AppDatabase.getDatabase(context)
     }
 
-    loading = false
-}
+    val inventoryDao = database.inventoryCountDao()
 
-Column(
-    modifier = Modifier
-        .fillMaxSize()
-        .padding(16.dp)
-) {
+    val inventories by inventoryDao.getAllInventoryCounts()
+        .collectAsState(initial = emptyList())
 
-    Text(
-        text = "تقارير الجرد",
-        fontSize = 28.sp
-    )
+    val scope = rememberCoroutineScope()
 
-    Spacer(modifier = Modifier.height(8.dp))
+    var reports by remember {
+        mutableStateOf<List<InventoryReportData>>(emptyList())
+    }
 
-    Text("ملخص نتائج عمليات الجرد السنوية")
+    var loading by remember {
+        mutableStateOf(true)
+    }
 
-    Spacer(modifier = Modifier.height(16.dp))
+    var errorMessage by remember {
+        mutableStateOf("")
+    }
 
-    if (loading) {
+    var exportMessage by remember {
+        mutableStateOf("")
+    }
 
-        CircularProgressIndicator()
+    var exportingId by remember {
+        mutableIntStateOf(-1)
+    }
 
-    } else if (errorMessage.isNotBlank()) {
+    LaunchedEffect(inventories) {
+
+        loading = true
+        errorMessage = ""
+
+        try {
+
+            reports = inventories.map { inventory ->
+
+                InventoryReportData(
+                    inventory = inventory,
+                    items = inventoryDao.getItemsOnce(inventory.id)
+                )
+            }
+
+        } catch (e: Exception) {
+
+            errorMessage =
+                "تعذر تحميل التقارير: ${e.message}"
+        }
+
+        loading = false
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp)
+    ) {
 
         Text(
-            text = errorMessage,
-            color = MaterialTheme.colorScheme.error
+            text = "تقارير الجرد",
+            fontSize = 28.sp
         )
 
-    } else if (reports.isEmpty()) {
+        Spacer(modifier = Modifier.height(8.dp))
 
-        Text("لا توجد عمليات جرد لعرض تقاريرها")
+        Text("ملخص نتائج عمليات الجرد السنوية")
 
-    } else {
+        Spacer(modifier = Modifier.height(16.dp))
 
-        LazyColumn(
-            modifier = Modifier.fillMaxSize()
-        ) {
+        if (loading) {
 
-            items(reports, key = { it.inventory.id }) { report ->
+            CircularProgressIndicator()
 
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 6.dp)
-                ) {
+        } else if (errorMessage.isNotBlank()) {
 
-                    Column(
-                        modifier = Modifier.padding(16.dp)
+            Text(
+                text = errorMessage,
+                color = MaterialTheme.colorScheme.error
+            )
+
+        } else if (reports.isEmpty()) {
+
+            Text("لا توجد عمليات جرد لعرض تقاريرها")
+
+        } else {
+
+            LazyColumn(
+                modifier = Modifier.fillMaxSize()
+            ) {
+
+                items(
+                    reports,
+                    key = { it.inventory.id }
+                ) { report ->
+
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 6.dp)
                     ) {
 
-                        Text(
-                            text = report.inventory.name,
-                            style = MaterialTheme.typography.titleLarge
-                        )
-
-                        Text("السنة: ${report.inventory.year}")
-
-                        HorizontalDivider(
-                            modifier = Modifier.padding(vertical = 10.dp)
-                        )
-
-                        ReportRow(
-                            "إجمالي المنتجات",
-                            report.totalProducts.toString()
-                        )
-
-                        ReportRow(
-                            "المنتجات المطابقة",
-                            report.matchingProducts.toString()
-                        )
-
-                        ReportRow(
-                            "المنتجات التي بها عجز",
-                            report.shortageProducts.toString()
-                        )
-
-                        ReportRow(
-                            "المنتجات التي بها زيادة",
-                            report.surplusProducts.toString()
-                        )
-
-                        HorizontalDivider(
-                            modifier = Modifier.padding(vertical = 10.dp)
-                        )
-
-                        ReportRow(
-                            "إجمالي العجز",
-                            formatQuantity(report.totalShortage)
-                        )
-
-                        ReportRow(
-                            "إجمالي الزيادة",
-                            formatQuantity(report.totalSurplus)
-                        )
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        Button(
-                            onClick = {
-
-                                exportMessage = ""
-                                exportingId = report.inventory.id
-
-                                scope.launch {
-
-                                    val file = withContext(Dispatchers.IO) {
-
-                                        val lines = buildList {
-
-                                            add("اسم الجرد: ${report.inventory.name}")
-                                            add("السنة: ${report.inventory.year}")
-                                            add("")
-                                            add("ملخص الجرد")
-                                            add("عدد المنتجات: ${report.totalProducts}")
-                                            add("المنتجات المطابقة: ${report.matchingProducts}")
-                                            add("منتجات العجز: ${report.shortageProducts}")
-                                            add("منتجات الزيادة: ${report.surplusProducts}")
-                                            add("إجمالي العجز: ${formatQuantity(report.totalShortage)}")
-                                            add("إجمالي الزيادة: ${formatQuantity(report.totalSurplus)}")
-                                            add("")
-                                            add("تفاصيل المنتجات")
-                                            add("--------------------------------")
-
-                                            report.items.forEach { item ->
-
-                                                add("المنتج: ${item.productName}")
-                                                add("الكمية المسجلة: ${formatQuantity(item.systemQuantity)}")
-                                                add("الكمية الفعلية: ${formatQuantity(item.actualQuantity)}")
-
-                                                val differenceText = when {
-                                                    item.difference < 0 ->
-                                                        "عجز: ${formatQuantity(-item.difference)}"
-
-                                                    item.difference > 0 ->
-                                                        "زيادة: ${formatQuantity(item.difference)}"
-
-                                                    else -> "مطابق"
-                                                }
-
-                                                add("النتيجة: $differenceText")
-
-                                                if (item.notes.isNotBlank()) {
-                                                    add("ملاحظات: ${item.notes}")
-                                                }
-
-                                                add("--------------------------------")
-                                            }
-                                        }
-
-                                        PdfManager.createReport(
-                                            context = context,
-                                            title = "تقرير الجرد السنوي",
-                                            lines = lines
-                                        )
-                                    }
-
-                                    exportingId = -1
-
-                                    exportMessage = if (file != null) {
-                                        "تم إنشاء PDF بنجاح:\n${file.absolutePath}"
-                                    } else {
-                                        "تعذر إنشاء ملف PDF"
-                                    }
-                                }
-                            },
-                            enabled = exportingId != report.inventory.id,
-                            modifier = Modifier.fillMaxWidth()
+                        Column(
+                            modifier = Modifier.padding(16.dp)
                         ) {
-                            Text("تصدير PDF")
-                        }
 
-                        Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = report.inventory.name,
+                                style = MaterialTheme.typography.titleLarge
+                            )
 
-                        OutlinedButton(
-                            onClick = {
+                            Text(
+                                "السنة: ${report.inventory.year}"
+                            )
 
-                                exportMessage = ""
-                                exportingId = report.inventory.id
+                            HorizontalDivider(
+                                modifier = Modifier.padding(vertical = 10.dp)
+                            )
 
-                                scope.launch {
+                            // إحصائيات المنتجات
 
-                                    val file = withContext(Dispatchers.IO) {
+                            ReportRow(
+                                "إجمالي المنتجات",
+                                report.totalProducts.toString()
+                            )
 
-                                        val csv = buildString {
+                            ReportRow(
+                                "المنتجات التي تم عدّها",
+                                report.countedProductsCount.toString()
+                            )
 
-                                            append('\uFEFF')
+                            ReportRow(
+                                "المنتجات التي لم يتم عدّها",
+                                report.uncountedProductsCount.toString()
+                            )
 
-                                            appendLine(
-                                                listOf(
-                                                    "اسم المنتج",
-                                                    "الكمية المسجلة",
-                                                    "الكمية الفعلية",
-                                                    "الفرق",
-                                                    "النتيجة",
-                                                    "الملاحظات"
-                                                ).joinToString(",")
-                                            )
+                            HorizontalDivider(
+                                modifier = Modifier.padding(vertical = 10.dp)
+                            )
 
-                                            report.items.forEach { item ->
+                            // نتائج المنتجات المعدودة فقط
 
-                                                val result = when {
-                                                    item.difference < 0 ->
-                                                        "عجز"
+                            Text(
+                                "نتائج العد الفعلي",
+                                style = MaterialTheme.typography.titleMedium
+                            )
 
-                                                    item.difference > 0 ->
-                                                        "زيادة"
+                            ReportRow(
+                                "المنتجات المطابقة",
+                                report.matchingProducts.toString()
+                            )
 
-                                                    else -> "مطابق"
-                                                }
+                            ReportRow(
+                                "المنتجات التي بها عجز",
+                                report.shortageProducts.toString()
+                            )
 
-                                                val columns = listOf(
-                                                    item.productName,
-                                                    formatQuantity(item.systemQuantity),
-                                                    formatQuantity(item.actualQuantity),
-                                                    formatQuantity(item.difference),
-                                                    result,
-                                                    item.notes
-                                                )
+                            ReportRow(
+                                "المنتجات التي بها زيادة",
+                                report.surplusProducts.toString()
+                            )
 
-                                                appendLine(
-                                                    columns.joinToString(",") {
-                                                        "\"${it.replace("\"", "\"\"")}\""
+                            HorizontalDivider(
+                                modifier = Modifier.padding(vertical = 10.dp)
+                            )
+
+                            ReportRow(
+                                "إجمالي العجز",
+                                formatQuantity(report.totalShortage)
+                            )
+
+                            ReportRow(
+                                "إجمالي الزيادة",
+                                formatQuantity(report.totalSurplus)
+                            )
+
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            // تصدير PDF
+
+                            Button(
+                                onClick = {
+
+                                    exportMessage = ""
+                                    exportingId = report.inventory.id
+
+                                    scope.launch {
+
+                                        try {
+
+                                            val file = withContext(
+                                                Dispatchers.IO
+                                            ) {
+
+                                                val lines = buildList {
+
+                                                    add("اسم الجرد: ${report.inventory.name}")
+                                                    add("السنة: ${report.inventory.year}")
+                                                    add("")
+
+                                                    add("ملخص الجرد")
+                                                    add("إجمالي المنتجات: ${report.totalProducts}")
+                                                    add("المنتجات التي تم عدّها: ${report.countedProductsCount}")
+                                                    add("المنتجات التي لم يتم عدّها: ${report.uncountedProductsCount}")
+                                                    add("المنتجات المطابقة: ${report.matchingProducts}")
+                                                    add("منتجات العجز: ${report.shortageProducts}")
+                                                    add("منتجات الزيادة: ${report.surplusProducts}")
+                                                    add("إجمالي العجز: ${formatQuantity(report.totalShortage)}")
+                                                    add("إجمالي الزيادة: ${formatQuantity(report.totalSurplus)}")
+
+                                                    add("")
+                                                    add("تفاصيل المنتجات")
+                                                    add("--------------------------------")
+
+                                                    report.items.forEach { item ->
+
+                                                        add("المنتج: ${item.productName}")
+                                                        add("الكمية المسجلة: ${formatQuantity(item.systemQuantity)}")
+
+                                                        if (item.isCounted) {
+
+                                                            add("الكمية الفعلية: ${formatQuantity(item.actualQuantity)}")
+
+                                                            val differenceText = when {
+                                                                item.difference < 0 ->
+                                                                    "عجز: ${formatQuantity(-item.difference)}"
+
+                                                                item.difference > 0 ->
+                                                                    "زيادة: ${formatQuantity(item.difference)}"
+
+                                                                else ->
+                                                                    "مطابق"
+                                                            }
+
+                                                            add("النتيجة: $differenceText")
+                                                            add("حالة العد: تم العد")
+
+                                                        } else {
+
+                                                            add("الكمية الفعلية: لم يتم العد")
+                                                            add("النتيجة: غير محسوبة")
+                                                            add("حالة العد: لم يتم العد")
+                                                        }
+
+                                                        if (item.notes.isNotBlank()) {
+                                                            add("ملاحظات: ${item.notes}")
+                                                        }
+
+                                                        add("--------------------------------")
                                                     }
+                                                }
+
+                                                PdfManager.createReport(
+                                                    context = context,
+                                                    title = "تقرير الجرد السنوي",
+                                                    lines = lines
                                                 )
                                             }
 
-                                            appendLine()
-                                            appendLine("\"اسم الجرد\",\"${report.inventory.name}\"")
-                                            appendLine("\"السنة\",\"${report.inventory.year}\"")
-                                            appendLine("\"إجمالي المنتجات\",\"${report.totalProducts}\"")
-                                            appendLine("\"المنتجات المطابقة\",\"${report.matchingProducts}\"")
-                                            appendLine("\"منتجات العجز\",\"${report.shortageProducts}\"")
-                                            appendLine("\"منتجات الزيادة\",\"${report.surplusProducts}\"")
-                                            appendLine("\"إجمالي العجز\",\"${formatQuantity(report.totalShortage)}\"")
-                                            appendLine("\"إجمالي الزيادة\",\"${formatQuantity(report.totalSurplus)}\"")
+                                            exportMessage = if (file != null) {
+                                                "تم إنشاء PDF بنجاح:\n${file.absolutePath}"
+                                            } else {
+                                                "تعذر إنشاء ملف PDF"
+                                            }
+
+                                        } catch (e: Exception) {
+
+                                            exportMessage =
+                                                "حدث خطأ أثناء إنشاء PDF: ${e.message}"
+
+                                        } finally {
+
+                                            exportingId = -1
                                         }
-
-                                        ExportManager.exportText(
-                                            context = context,
-                                            fileName = "inventory_${report.inventory.year}_${report.inventory.id}.csv",
-                                            content = csv
-                                        )
                                     }
+                                },
+                                enabled = exportingId != report.inventory.id,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
 
-                                    exportingId = -1
-
-                                    exportMessage = if (file != null) {
-                                        "تم إنشاء ملف Excel بنجاح:\n${file.absolutePath}"
-                                    } else {
-                                        "تعذر إنشاء ملف Excel"
-                                    }
-                                }
-                            },
-                            enabled = exportingId != report.inventory.id,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("تصدير Excel (CSV)")
-                        }
-
-                        if (exportMessage.isNotBlank()) {
+                                Text("تصدير PDF")
+                            }
 
                             Spacer(modifier = Modifier.height(8.dp))
 
-                            Text(
-                                text = exportMessage,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                            // تصدير Excel CSV
+
+                            OutlinedButton(
+                                onClick = {
+
+                                    exportMessage = ""
+                                    exportingId = report.inventory.id
+
+                                    scope.launch {
+
+                                        try {
+
+                                            val file = withContext(
+                                                Dispatchers.IO
+                                            ) {
+
+                                                val csv = buildString {
+
+                                                    append('\uFEFF')
+
+                                                    appendLine(
+                                                        listOf(
+                                                            "اسم المنتج",
+                                                            "الكمية المسجلة",
+                                                            "الكمية الفعلية",
+                                                            "الفرق",
+                                                            "النتيجة",
+                                                            "حالة العد",
+                                                            "الملاحظات"
+                                                        ).joinToString(",")
+                                                    )
+
+                                                    report.items.forEach { item ->
+
+                                                        val result: String
+                                                        val actualQuantity: String
+                                                        val difference: String
+                                                        val countStatus: String
+
+                                                        if (item.isCounted) {
+
+                                                            actualQuantity =
+                                                                formatQuantity(item.actualQuantity)
+
+                                                            difference =
+                                                                formatQuantity(item.difference)
+
+                                                            result = when {
+                                                                item.difference < 0 ->
+                                                                    "عجز"
+
+                                                                item.difference > 0 ->
+                                                                    "زيادة"
+
+                                                                else ->
+                                                                    "مطابق"
+                                                            }
+
+                                                            countStatus = "تم العد"
+
+                                                        } else {
+
+                                                            actualQuantity = "لم يتم العد"
+                                                            difference = ""
+                                                            result = "غير محسوب"
+                                                            countStatus = "لم يتم العد"
+                                                        }
+
+                                                        val columns = listOf(
+                                                            item.productName,
+                                                            formatQuantity(item.systemQuantity),
+                                                            actualQuantity,
+                                                            difference,
+                                                            result,
+                                                            countStatus,
+                                                            item.notes
+                                                        )
+
+                                                        appendLine(
+                                                            columns.joinToString(",") {
+                                                                "\"${it.replace("\"", "\"\"")}\""
+                                                            }
+                                                        )
+                                                    }
+
+                                                    appendLine()
+
+                                                    appendLine("\"اسم الجرد\",\"${report.inventory.name}\"")
+                                                    appendLine("\"السنة\",\"${report.inventory.year}\"")
+                                                    appendLine("\"إجمالي المنتجات\",\"${report.totalProducts}\"")
+                                                    appendLine("\"المنتجات التي تم عدّها\",\"${report.countedProductsCount}\"")
+                                                    appendLine("\"المنتجات التي لم يتم عدّها\",\"${report.uncountedProductsCount}\"")
+                                                    appendLine("\"المنتجات المطابقة\",\"${report.matchingProducts}\"")
+                                                    appendLine("\"منتجات العجز\",\"${report.shortageProducts}\"")
+                                                    appendLine("\"منتجات الزيادة\",\"${report.surplusProducts}\"")
+                                                    appendLine("\"إجمالي العجز\",\"${formatQuantity(report.totalShortage)}\"")
+                                                    appendLine("\"إجمالي الزيادة\",\"${formatQuantity(report.totalSurplus)}\"")
+                                                }
+
+                                                ExportManager.exportText(
+                                                    context = context,
+                                                    fileName = "inventory_${report.inventory.year}_${report.inventory.id}.csv",
+                                                    content = csv
+                                                )
+                                            }
+
+                                            exportMessage = if (file != null) {
+                                                "تم إنشاء ملف Excel بنجاح:\n${file.absolutePath}"
+                                            } else {
+                                                "تعذر إنشاء ملف Excel"
+                                            }
+
+                                        } catch (e: Exception) {
+
+                                            exportMessage =
+                                                "حدث خطأ أثناء إنشاء Excel: ${e.message}"
+
+                                        } finally {
+
+                                            exportingId = -1
+                                        }
+                                    }
+                                },
+                                enabled = exportingId != report.inventory.id,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+
+                                Text("تصدير Excel (CSV)")
+                            }
+
+                            if (exportMessage.isNotBlank()) {
+
+                                Spacer(modifier = Modifier.height(8.dp))
+
+                                Text(
+                                    text = exportMessage,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                         }
                     }
                 }
@@ -374,41 +513,40 @@ Column(
     }
 }
 
-}
-
 @Composable
 private fun ReportRow(
-title: String,
-value: String
+    title: String,
+    value: String
 ) {
 
-Row(
-    modifier = Modifier
-        .fillMaxWidth()
-        .padding(vertical = 4.dp),
-    horizontalArrangement = Arrangement.SpaceBetween
-) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
 
-    Text(title)
+        Text(title)
 
-    Text(
-        text = value,
-        style = MaterialTheme.typography.titleMedium
-    )
-}
-
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium
+        )
+    }
 }
 
 private fun formatQuantity(value: Double): String {
 
-return if (value % 1.0 == 0.0) {
-    value.toLong().toString()
-} else {
-    String.format(
-        java.util.Locale.US,
-        "%.2f",
-        value
-    )
-}
+    return if (value % 1.0 == 0.0) {
 
+        value.toLong().toString()
+
+    } else {
+
+        String.format(
+            Locale.US,
+            "%.2f",
+            value
+        )
+    }
 }
