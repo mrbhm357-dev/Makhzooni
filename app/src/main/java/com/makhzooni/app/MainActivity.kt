@@ -15,10 +15,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 import com.makhzooni.app.screens.ProductsScreen
-import com.makhzooni.app.screens.CustomersScreen
-import com.makhzooni.app.screens.SuppliersScreen
-import com.makhzooni.app.screens.SalesScreen
-import com.makhzooni.app.screens.PurchaseScreen
 
 class MainActivity : ComponentActivity() {
 
@@ -63,16 +59,12 @@ fun MakhzooniApp() {
 
                     "products" -> ProductsScreen()
 
-                    "customers" -> CustomersScreen()
-
-                    "suppliers" -> SuppliersScreen()
-
-                    "sales" -> SalesScreen()
-
-                    "purchases" -> PurchaseScreen()
+                    "inventory" -> FeatureScreen(
+                        title = "الجرد السنوي"
+                    )
 
                     "reports" -> FeatureScreen(
-                        title = "التقارير"
+                        title = "تقارير الجرد"
                     )
 
                     else -> HomeScreen(
@@ -106,7 +98,7 @@ fun HomeScreen(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        Text("نظام إدارة المخزون والصلاحية")
+        Text("نظام الجرد السنوي وإدارة المخزون")
 
         Spacer(modifier = Modifier.height(25.dp))
 
@@ -114,23 +106,11 @@ fun HomeScreen(
             onNavigate("products")
         }
 
-        HomeButton("إدارة العملاء") {
-            onNavigate("customers")
+        HomeButton("الجرد السنوي") {
+            onNavigate("inventory")
         }
 
-        HomeButton("إدارة الموردين") {
-            onNavigate("suppliers")
-        }
-
-        HomeButton("المبيعات") {
-            onNavigate("sales")
-        }
-
-        HomeButton("المشتريات") {
-            onNavigate("purchases")
-        }
-
-        HomeButton("التقارير") {
+        HomeButton("تقارير الجرد") {
             onNavigate("reports")
         }
     }
