@@ -3,6 +3,7 @@ package com.makhzooni.app.data
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -12,6 +13,41 @@ interface StockMovementDao {
     suspend fun insertMovement(
         movement: StockMovement
     ): Long
+
+    @Query("""
+        UPDATE products
+        SET quantity = :newQuantity
+        WHERE id = :productId
+    """)
+    suspend fun updateProductQuantity(
+        productId: Int,
+        newQuantity: Double
+    ): Int
+
+    @Transaction
+    suspend fun recordMovement(
+        movement: StockMovement
+    ): Long {
+
+        require(movement.quantity >= 0) {
+            "الكمية لا يمكن أن تكون سالبة"
+        }
+
+        require(movement.newQuantity >= 0) {
+            "الرصيد الجديد لا يمكن أن يكون سالباً"
+        }
+
+        val updatedRows = updateProductQuantity(
+            productId = movement.productId,
+            newQuantity = movement.newQuantity
+        )
+
+        check(updatedRows == 1) {
+            "المنتج غير موجود، لم يتم تسجيل الحركة"
+        }
+
+        return insertMovement(movement)
+    }
 
     @Query("""
         SELECT * FROM stock_movements
