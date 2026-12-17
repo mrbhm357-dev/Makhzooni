@@ -1,36 +1,65 @@
-package com.makhzooni.app.export
+package com.makhzooni.app.expiry
 
-import android.content.Context
-import android.net.Uri
-import java.io.File
-import java.io.FileOutputStream
+import com.makhzooni.app.data.StockBatch
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
-object ExportManager {
+object ExpiryManager {
 
-    fun exportText(
-        context: Context,
-        fileName: String,
-        content: String
-    ): File? {
-        return try {
-            val directory = File(
-                context.getExternalFilesDir(null),
-                "MakhzooniExports"
-            )
+    // ترتيب الدفعات حسب أقرب تاريخ صلاحية
+    // الدفعات التي ليس لها تاريخ صلاحية تظهر في النهاية
+    fun sortByNearestExpiry(
+        batches: List<StockBatch>
+    ): List<StockBatch> {
 
-            if (!directory.exists()) {
-                directory.mkdirs()
+        return batches.sortedWith(
+            compareBy<StockBatch> {
+                it.expiryDate == null
+            }.thenBy {
+                it.expiryDate
             }
+        )
+    }
 
-            val file = File(directory, fileName)
+    // تحويل الوقت المحفوظ إلى تاريخ محلي
+    private fun toLocalDate(timestamp: Long): LocalDate {
 
-            FileOutputStream(file).use { output ->
-                output.write(content.toByteArray(Charsets.UTF_8))
-            }
+        return Instant.ofEpochMilli(timestamp)
+            .atZone(ZoneId.systemDefault())
+            .toLocalDate()
+    }
 
-            file
-        } catch (exception: Exception) {
-            null
-        }
+    // عدد الأيام المتبقية حتى انتهاء الصلاحية
+    fun getDaysRemaining(expiryDate: Long): Long {
+
+        val today = LocalDate.now()
+        val expiry = toLocalDate(expiryDate)
+
+        return today.until(expiry).days.toLong()
+    }
+
+    // هل انتهت الصلاحية؟
+    fun isExpired(expiryDate: Long): Boolean {
+
+        val today = LocalDate.now()
+        val expiry = toLocalDate(expiryDate)
+
+        return expiry.isBefore(today)
+    }
+
+    // هل تحتاج الصلاحية إلى تنبيه؟
+    // التنبيه خلال 90 يوماً من تاريخ الانتهاء
+    fun needsWarning(expiryDate: Long): Boolean {
+
+        val days = getDaysRemaining(expiryDate)
+
+        return days in 0..90
+    }
+
+    // هل تنتهي الصلاحية اليوم؟
+    fun expiresToday(expiryDate: Long): Boolean {
+
+        return toLocalDate(expiryDate) == LocalDate.now()
     }
 }
