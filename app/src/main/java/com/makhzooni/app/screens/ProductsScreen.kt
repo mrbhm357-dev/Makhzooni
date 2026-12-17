@@ -26,6 +26,7 @@ fun ProductsScreen(
     onBack: () -> Unit = {},
     initialBarcode: String? = null
 ) {
+
     val context = LocalContext.current
 
     val database = remember {
@@ -54,12 +55,29 @@ fun ProductsScreen(
     var isCheckingDelete by remember { mutableStateOf(false) }
     var isSaving by remember { mutableStateOf(false) }
 
-    // استقبال الباركود القادم من شاشة المسح
+    // استقبال الباركود والبحث عن المنتج
     LaunchedEffect(initialBarcode) {
+
         if (!initialBarcode.isNullOrBlank()) {
-            search = initialBarcode
-            selectedProduct = null
-            showDialog = true
+
+            search = initialBarcode.trim()
+
+            try {
+
+                val existingProduct = dao.getProductByBarcode(
+                    initialBarcode.trim()
+                )
+
+                selectedProduct = existingProduct
+                showDialog = true
+
+            } catch (e: Exception) {
+
+                selectedProduct = null
+                showDialog = true
+
+                message = "تعذر البحث عن الباركود: ${e.message}"
+            }
         }
     }
 
@@ -170,11 +188,13 @@ fun ProductsScreen(
         ProductDialog(
             product = selectedProduct,
             initialBarcode = initialBarcode,
+
             onDismiss = {
                 if (!isSaving) {
                     showDialog = false
                 }
             },
+
             onSave = { product ->
 
                 if (!isSaving) {
@@ -186,6 +206,27 @@ fun ProductsScreen(
                         try {
 
                             val oldProduct = selectedProduct
+
+                            // التحقق من عدم تكرار الباركود
+                            val enteredBarcode = product.barcode?.trim()
+
+                            if (!enteredBarcode.isNullOrBlank()) {
+
+                                val duplicateProduct =
+                                    dao.getProductByBarcode(enteredBarcode)
+
+                                if (
+                                    duplicateProduct != null &&
+                                    duplicateProduct.id != product.id
+                                ) {
+
+                                    message =
+                                        "هذا الباركود مستخدم بالفعل للمنتج: " +
+                                        duplicateProduct.name
+
+                                    return@launch
+                                }
+                            }
 
                             if (oldProduct == null) {
 
