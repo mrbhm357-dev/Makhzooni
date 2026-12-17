@@ -1,6 +1,14 @@
 package com.makhzooni.app.data
 
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+
+@Entity(
+    tableName = "batches",
+    indices = [androidx.room.Index(value = ["productId"])]
+)
 data class Batch(
+    @PrimaryKey(autoGenerate = true)
     val id: Long = 0,
     val productId: Long,
     val batchNumber: String,
