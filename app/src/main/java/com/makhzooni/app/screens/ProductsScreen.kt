@@ -23,7 +23,8 @@ import java.time.format.DateTimeFormatter
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProductsScreen(
-    onBack: () -> Unit = {}
+    onBack: () -> Unit = {},
+    initialBarcode: String? = null
 ) {
     val context = LocalContext.current
 
@@ -52,6 +53,15 @@ fun ProductsScreen(
 
     var isCheckingDelete by remember { mutableStateOf(false) }
     var isSaving by remember { mutableStateOf(false) }
+
+    // استقبال الباركود القادم من شاشة المسح
+    LaunchedEffect(initialBarcode) {
+        if (!initialBarcode.isNullOrBlank()) {
+            search = initialBarcode
+            selectedProduct = null
+            showDialog = true
+        }
+    }
 
     val batchQuantityMap = remember(batchTotals) {
         batchTotals.associate {
@@ -159,6 +169,7 @@ fun ProductsScreen(
 
         ProductDialog(
             product = selectedProduct,
+            initialBarcode = initialBarcode,
             onDismiss = {
                 if (!isSaving) {
                     showDialog = false
@@ -453,6 +464,7 @@ fun ProductCard(
 @Composable
 fun ProductDialog(
     product: Product?,
+    initialBarcode: String? = null,
     onDismiss: () -> Unit,
     onSave: (Product) -> Unit
 ) {
@@ -461,8 +473,10 @@ fun ProductDialog(
         mutableStateOf(product?.name ?: "")
     }
 
-    var barcode by remember(product) {
-        mutableStateOf(product?.barcode ?: "")
+    var barcode by remember(product, initialBarcode) {
+        mutableStateOf(
+            product?.barcode ?: initialBarcode ?: ""
+        )
     }
 
     var category by remember(product) {
