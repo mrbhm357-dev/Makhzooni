@@ -19,6 +19,7 @@ import com.makhzooni.app.screens.InventoryScreen
 import com.makhzooni.app.screens.InventoryDetailsScreen
 import com.makhzooni.app.screens.ReportsScreen
 import com.makhzooni.app.screens.BackupScreen
+import com.makhzooni.app.screens.ExpiryScreen
 
 class MainActivity : ComponentActivity() {
 
@@ -96,6 +97,8 @@ fun MakhzooniApp() {
 
                     "backup" -> BackupScreen()
 
+                    "expiry" -> ExpiryScreen()
+
                     else -> HomeScreen(
                         onNavigate = { currentScreen = it }
                     )
@@ -133,6 +136,10 @@ fun HomeScreen(onNavigate: (String) -> Unit) {
 
         HomeButton("الجرد السنوي") {
             onNavigate("inventory")
+        }
+
+        HomeButton("تواريخ الصلاحية") {
+            onNavigate("expiry")
         }
 
         HomeButton("تقارير الجرد") {
