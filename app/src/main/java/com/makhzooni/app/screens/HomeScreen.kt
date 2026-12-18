@@ -35,6 +35,10 @@ fun HomeScreen(
             onNavigate("products")
         }
 
+        HomeButton("قارئ الباركود") {
+            onNavigate("barcode_scanner")
+        }
+
         HomeButton("الجرد السنوي") {
             onNavigate("inventory")
         }
@@ -57,6 +61,10 @@ fun HomeScreen(
 
         HomeButton("النسخ الاحتياطي والاستعادة") {
             onNavigate("backup")
+        }
+
+        HomeButton("إعدادات المنشأة") {
+            onNavigate("business_settings")
         }
 
         Spacer(modifier = Modifier.height(12.dp))
