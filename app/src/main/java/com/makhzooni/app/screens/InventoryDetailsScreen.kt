@@ -1,9 +1,11 @@
 package com.makhzooni.app.screens
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -22,7 +24,6 @@ fun InventoryDetailsScreen(
     inventoryCountId: Int,
     onBack: () -> Unit
 ) {
-
     val context = LocalContext.current
 
     val database = remember {
@@ -61,6 +62,14 @@ fun InventoryDetailsScreen(
         mutableStateOf("")
     }
 
+    var searchText by remember {
+        mutableStateOf("")
+    }
+
+    var selectedFilter by remember {
+        mutableStateOf("الكل")
+    }
+
     var message by remember {
         mutableStateOf("")
     }
@@ -70,7 +79,6 @@ fun InventoryDetailsScreen(
     }
 
     LaunchedEffect(inventoryCountId) {
-
         val inventory = inventoryDao.getInventoryCountById(
             inventoryCountId
         )
@@ -78,44 +86,80 @@ fun InventoryDetailsScreen(
         inventoryName = inventory?.name ?: "الجرد السنوي"
     }
 
-    // المنتجات التي تم عدّها فقط
     val countedItems = inventoryItems.filter {
         it.isCounted
     }
 
-    // المنتجات التي لم يتم عدّها
     val uncountedItems = inventoryItems.filter {
         !it.isCounted
     }
 
-    // إجمالي الكميات المسجلة
+    val shortageItems = countedItems.filter {
+        it.actualQuantity < it.systemQuantity
+    }
+
+    val surplusItems = countedItems.filter {
+        it.actualQuantity > it.systemQuantity
+    }
+
     val totalSystemQuantity = countedItems.sumOf {
         it.systemQuantity
     }
 
-    // إجمالي الكميات الفعلية
     val totalActualQuantity = countedItems.sumOf {
         it.actualQuantity
     }
 
-    // إجمالي العجز
     val totalShortage = countedItems.sumOf {
         (it.systemQuantity - it.actualQuantity)
             .coerceAtLeast(0.0)
     }
 
-    // إجمالي الزيادة
     val totalSurplus = countedItems.sumOf {
         (it.actualQuantity - it.systemQuantity)
             .coerceAtLeast(0.0)
     }
 
-    // الفرق الصافي
     val totalDifference =
         totalActualQuantity - totalSystemQuantity
 
     fun formatNumber(value: Double): String {
         return String.format(Locale.US, "%.2f", value)
+    }
+
+    val filteredItems = remember(
+        inventoryItems,
+        searchText,
+        selectedFilter
+    ) {
+        inventoryItems.filter { item ->
+
+            val matchesSearch =
+                searchText.isBlank() ||
+                item.productName.contains(
+                    searchText.trim(),
+                    ignoreCase = true
+                )
+
+            val difference =
+                item.actualQuantity - item.systemQuantity
+
+            val matchesFilter = when (selectedFilter) {
+                "تم عدّها" -> item.isCounted
+
+                "لم يتم عدّها" -> !item.isCounted
+
+                "العجز" ->
+                    item.isCounted && difference < 0
+
+                "الزيادة" ->
+                    item.isCounted && difference > 0
+
+                else -> true
+            }
+
+            matchesSearch && matchesFilter
+        }
     }
 
     Column(
@@ -149,6 +193,7 @@ fun InventoryDetailsScreen(
         Spacer(modifier = Modifier.height(12.dp))
 
         // ملخص الجرد
+
         Card(
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -156,6 +201,13 @@ fun InventoryDetailsScreen(
             Column(
                 modifier = Modifier.padding(12.dp)
             ) {
+
+                Text(
+                    "ملخص الجرد",
+                    style = MaterialTheme.typography.titleMedium
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
 
                 Text("إجمالي المنتجات: ${inventoryItems.size}")
 
@@ -174,28 +226,20 @@ fun InventoryDetailsScreen(
                 )
 
                 Text(
-                    "الكمية المسجلة: ${
-                        formatNumber(totalSystemQuantity)
-                    }"
+                    "الكمية المسجلة: ${formatNumber(totalSystemQuantity)}"
                 )
 
                 Text(
-                    "الكمية الفعلية: ${
-                        formatNumber(totalActualQuantity)
-                    }"
+                    "الكمية الفعلية: ${formatNumber(totalActualQuantity)}"
                 )
 
                 Text(
-                    "إجمالي العجز: ${
-                        formatNumber(totalShortage)
-                    }",
+                    "إجمالي العجز: ${formatNumber(totalShortage)}",
                     color = MaterialTheme.colorScheme.error
                 )
 
                 Text(
-                    "إجمالي الزيادة: ${
-                        formatNumber(totalSurplus)
-                    }",
+                    "إجمالي الزيادة: ${formatNumber(totalSurplus)}",
                     color = MaterialTheme.colorScheme.primary
                 )
 
@@ -205,17 +249,24 @@ fun InventoryDetailsScreen(
 
                 Text(
                     "الفرق الصافي: ${formatNumber(totalDifference)}",
-                    color = if (totalDifference < 0)
-                        MaterialTheme.colorScheme.error
-                    else
-                        MaterialTheme.colorScheme.primary
+                    color = when {
+                        totalDifference < 0 ->
+                            MaterialTheme.colorScheme.error
+
+                        totalDifference > 0 ->
+                            MaterialTheme.colorScheme.primary
+
+                        else ->
+                            MaterialTheme.colorScheme.onSurface
+                    }
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
-        // إضافة المنتجات إلى الجرد
+        // إضافة المنتجات الجديدة إلى الجرد
+
         Button(
             enabled = !saving,
             onClick = {
@@ -231,8 +282,8 @@ fun InventoryDetailsScreen(
                             .toSet()
 
                         val newItems = products
-                            .filter {
-                                it.id !in existingIds
+                            .filter { product ->
+                                product.id !in existingIds
                             }
                             .map { product ->
 
@@ -251,7 +302,7 @@ fun InventoryDetailsScreen(
                             inventoryDao.insertItems(newItems)
 
                             message =
-                                "تمت إضافة ${newItems.size} منتج. يرجى عدّها فعلياً."
+                                "تمت إضافة ${newItems.size} منتج جديد إلى الجرد"
 
                         } else {
 
@@ -277,7 +328,7 @@ fun InventoryDetailsScreen(
                 if (saving)
                     "جارٍ إضافة المنتجات..."
                 else
-                    "إضافة المنتجات إلى الجرد"
+                    "إضافة المنتجات الجديدة إلى الجرد"
             )
         }
 
@@ -285,7 +336,8 @@ fun InventoryDetailsScreen(
 
             Text(
                 message,
-                modifier = Modifier.padding(vertical = 8.dp)
+                modifier = Modifier.padding(vertical = 6.dp),
+                style = MaterialTheme.typography.bodySmall
             )
         }
 
@@ -296,18 +348,88 @@ fun InventoryDetailsScreen(
             style = MaterialTheme.typography.titleMedium
         )
 
-        if (inventoryItems.isEmpty()) {
+        Spacer(modifier = Modifier.height(6.dp))
 
-            Text("لم تتم إضافة منتجات إلى هذا الجرد بعد")
+        // البحث
+
+        OutlinedTextField(
+            value = searchText,
+            onValueChange = {
+                searchText = it
+            },
+            label = {
+                Text("البحث عن منتج")
+            },
+            placeholder = {
+                Text("اكتب اسم المنتج")
+            },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // خيارات التصفية
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+
+            val filters = listOf(
+                "الكل",
+                "تم عدّها",
+                "لم يتم عدّها",
+                "العجز",
+                "الزيادة"
+            )
+
+            filters.forEach { filter ->
+
+                FilterChip(
+                    selected = selectedFilter == filter,
+                    onClick = {
+                        selectedFilter = filter
+                    },
+                    label = {
+                        Text(filter)
+                    }
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Text(
+            "عدد النتائج: ${filteredItems.size}",
+            style = MaterialTheme.typography.bodySmall
+        )
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        // قائمة المنتجات
+
+        if (filteredItems.isEmpty()) {
+
+            Text(
+                if (inventoryItems.isEmpty())
+                    "لم تتم إضافة منتجات إلى هذا الجرد بعد"
+                else
+                    "لا توجد منتجات مطابقة للبحث أو التصفية",
+                modifier = Modifier.padding(12.dp)
+            )
 
         } else {
 
             LazyColumn(
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
 
                 items(
-                    inventoryItems,
+                    filteredItems,
                     key = { it.id }
                 ) { item ->
 
@@ -317,17 +439,22 @@ fun InventoryDetailsScreen(
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 5.dp)
                             .clickable {
 
-                                selectedItem = item
+                                if (!saving) {
 
-                                actualQuantityText =
-                                    item.actualQuantity.toString()
+                                    selectedItem = item
 
-                                itemNotes = item.notes
+                                    actualQuantityText =
+                                        if (item.isCounted)
+                                            item.actualQuantity.toString()
+                                        else
+                                            ""
 
-                                showEditDialog = true
+                                    itemNotes = item.notes
+
+                                    showEditDialog = true
+                                }
                             }
                     ) {
 
@@ -339,6 +466,8 @@ fun InventoryDetailsScreen(
                                 item.productName,
                                 style = MaterialTheme.typography.titleMedium
                             )
+
+                            Spacer(modifier = Modifier.height(4.dp))
 
                             Text(
                                 "الكمية المسجلة: ${
@@ -394,14 +523,17 @@ fun InventoryDetailsScreen(
                             }
 
                             if (item.notes.isNotBlank()) {
+
                                 Text(
                                     "ملاحظات: ${item.notes}",
                                     style = MaterialTheme.typography.bodySmall
                                 )
                             }
 
+                            Spacer(modifier = Modifier.height(4.dp))
+
                             Text(
-                                "اضغط لإدخال الكمية الفعلية",
+                                "اضغط لتسجيل أو تعديل الكمية الفعلية",
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
@@ -412,13 +544,17 @@ fun InventoryDetailsScreen(
     }
 
     // نافذة تسجيل الجرد الفعلي
+
     if (showEditDialog && selectedItem != null) {
+
+        val currentItem = selectedItem!!
 
         AlertDialog(
 
             onDismissRequest = {
                 if (!saving) {
                     showEditDialog = false
+                    selectedItem = null
                 }
             },
 
@@ -430,11 +566,16 @@ fun InventoryDetailsScreen(
 
                 Column {
 
-                    Text(selectedItem!!.productName)
+                    Text(
+                        currentItem.productName,
+                        style = MaterialTheme.typography.titleMedium
+                    )
+
+                    Spacer(modifier = Modifier.height(6.dp))
 
                     Text(
                         "الكمية المسجلة: ${
-                            formatNumber(selectedItem!!.systemQuantity)
+                            formatNumber(currentItem.systemQuantity)
                         }"
                     )
 
@@ -454,6 +595,7 @@ fun InventoryDetailsScreen(
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Decimal
                         ),
+                        singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -481,8 +623,13 @@ fun InventoryDetailsScreen(
                     enabled = !saving,
                     onClick = {
 
+                        val normalizedQuantity =
+                            actualQuantityText
+                                .trim()
+                                .replace(',', '.')
+
                         val quantity =
-                            actualQuantityText.toDoubleOrNull()
+                            normalizedQuantity.toDoubleOrNull()
 
                         if (
                             quantity == null ||
@@ -490,7 +637,8 @@ fun InventoryDetailsScreen(
                             quantity < 0
                         ) {
 
-                            message = "أدخل كمية صحيحة غير سالبة"
+                            message =
+                                "أدخل كمية صحيحة غير سالبة"
 
                         } else {
 
@@ -501,7 +649,7 @@ fun InventoryDetailsScreen(
                                 try {
 
                                     inventoryDao.updateItem(
-                                        selectedItem!!.copy(
+                                        currentItem.copy(
                                             actualQuantity = quantity,
                                             isCounted = true,
                                             notes = itemNotes.trim()
@@ -528,7 +676,9 @@ fun InventoryDetailsScreen(
                     }
                 ) {
 
-                    Text("حفظ")
+                    Text(
+                        if (saving) "جارٍ الحفظ..." else "حفظ"
+                    )
                 }
             },
 
@@ -538,6 +688,7 @@ fun InventoryDetailsScreen(
                     enabled = !saving,
                     onClick = {
                         showEditDialog = false
+                        selectedItem = null
                     }
                 ) {
                     Text("إلغاء")
