@@ -64,6 +64,16 @@ data class InventoryReportData(
         get() = countedProducts
             .filter { it.difference > 0.0 }
             .sumOf { it.difference }
+
+    val netDifference: Double
+        get() = totalSurplus - totalShortage
+
+    val countingPercentage: Double
+        get() = if (totalProducts == 0) {
+            0.0
+        } else {
+            countedProductsCount.toDouble() / totalProducts * 100.0
+        }
 }
 
 @Composable
@@ -77,10 +87,10 @@ fun ReportsScreen() {
 
     val inventoryDao = database.inventoryCountDao()
 
-    val inventories by inventoryDao.getAllInventoryCounts()
+    val inventories by inventoryDao
+        .getAllInventoryCounts()
         .collectAsState(initial = emptyList())
 
-    // قراءة بيانات المنشأة
     val businessPreferences = remember {
         context.getSharedPreferences(
             "makhzooni_business",
@@ -88,20 +98,37 @@ fun ReportsScreen() {
         )
     }
 
-    val businessName = remember {
-        businessPreferences.getString("business_name", "") ?: ""
+    var businessName by remember {
+        mutableStateOf("")
     }
 
-    val businessPhone = remember {
-        businessPreferences.getString("business_phone", "") ?: ""
+    var businessPhone by remember {
+        mutableStateOf("")
     }
 
-    val businessAddress = remember {
-        businessPreferences.getString("business_address", "") ?: ""
+    var businessAddress by remember {
+        mutableStateOf("")
     }
 
-    val businessTaxNumber = remember {
-        businessPreferences.getString("business_tax_number", "") ?: ""
+    var businessTaxNumber by remember {
+        mutableStateOf("")
+    }
+
+    // تحديث بيانات المنشأة عند فتح الشاشة
+
+    LaunchedEffect(Unit) {
+
+        businessName =
+            businessPreferences.getString("business_name", "") ?: ""
+
+        businessPhone =
+            businessPreferences.getString("business_phone", "") ?: ""
+
+        businessAddress =
+            businessPreferences.getString("business_address", "") ?: ""
+
+        businessTaxNumber =
+            businessPreferences.getString("business_tax_number", "") ?: ""
     }
 
     val scope = rememberCoroutineScope()
@@ -126,7 +153,16 @@ fun ReportsScreen() {
         mutableIntStateOf(-1)
     }
 
+    var selectedYear by remember {
+        mutableStateOf("كل السنوات")
+    }
+
+    var yearMenuExpanded by remember {
+        mutableStateOf(false)
+    }
+
     // تحميل تقارير الجرد
+
     LaunchedEffect(inventories) {
 
         loading = true
@@ -140,15 +176,36 @@ fun ReportsScreen() {
                     inventory = inventory,
                     items = inventoryDao.getItemsOnce(inventory.id)
                 )
+            }.sortedByDescending {
+                it.inventory.year
             }
 
         } catch (e: Exception) {
 
             errorMessage =
                 "تعذر تحميل التقارير: ${e.message}"
-        }
 
-        loading = false
+        } finally {
+
+            loading = false
+        }
+    }
+
+    val availableYears = remember(reports) {
+        reports.map { it.inventory.year }
+            .distinct()
+            .sortedDescending()
+    }
+
+    val filteredReports = remember(reports, selectedYear) {
+
+        if (selectedYear == "كل السنوات") {
+            reports
+        } else {
+            reports.filter {
+                it.inventory.year.toString() == selectedYear
+            }
+        }
     }
 
     Column(
@@ -171,11 +228,72 @@ fun ReportsScreen() {
             Text("المنشأة: $businessName")
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // اختيار السنة
+
+        Text(
+            "تصفية التقارير حسب السنة",
+            style = MaterialTheme.typography.titleMedium
+        )
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        Box(
+            modifier = Modifier.fillMaxWidth()
+        ) {
+
+            OutlinedButton(
+                onClick = {
+                    yearMenuExpanded = true
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(selectedYear)
+            }
+
+            DropdownMenu(
+                expanded = yearMenuExpanded,
+                onDismissRequest = {
+                    yearMenuExpanded = false
+                }
+            ) {
+
+                DropdownMenuItem(
+                    text = {
+                        Text("كل السنوات")
+                    },
+                    onClick = {
+                        selectedYear = "كل السنوات"
+                        yearMenuExpanded = false
+                    }
+                )
+
+                availableYears.forEach { year ->
+
+                    DropdownMenuItem(
+                        text = {
+                            Text(year.toString())
+                        },
+                        onClick = {
+                            selectedYear = year.toString()
+                            yearMenuExpanded = false
+                        }
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
 
         if (loading) {
 
-            CircularProgressIndicator()
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = androidx.compose.ui.Alignment.Center
+            ) {
+                CircularProgressIndicator()
+            }
 
         } else if (errorMessage.isNotBlank()) {
 
@@ -184,9 +302,15 @@ fun ReportsScreen() {
                 color = MaterialTheme.colorScheme.error
             )
 
-        } else if (reports.isEmpty()) {
+        } else if (filteredReports.isEmpty()) {
 
-            Text("لا توجد عمليات جرد لعرض تقاريرها")
+            Text(
+                if (reports.isEmpty()) {
+                    "لا توجد عمليات جرد لعرض تقاريرها"
+                } else {
+                    "لا توجد تقارير لهذه السنة"
+                }
+            )
 
         } else {
 
@@ -195,7 +319,7 @@ fun ReportsScreen() {
             ) {
 
                 items(
-                    reports,
+                    filteredReports,
                     key = { it.inventory.id }
                 ) { report ->
 
@@ -240,6 +364,11 @@ fun ReportsScreen() {
                                 report.uncountedProductsCount.toString()
                             )
 
+                            ReportRow(
+                                "نسبة إكمال العد",
+                                "${formatQuantity(report.countingPercentage)}%"
+                            )
+
                             HorizontalDivider(
                                 modifier = Modifier.padding(vertical = 10.dp)
                             )
@@ -278,9 +407,15 @@ fun ReportsScreen() {
                                 formatQuantity(report.totalSurplus)
                             )
 
+                            ReportRow(
+                                "الفرق الصافي",
+                                formatQuantity(report.netDifference)
+                            )
+
                             Spacer(modifier = Modifier.height(12.dp))
 
                             // تصدير PDF
+
                             Button(
                                 onClick = {
 
@@ -325,11 +460,13 @@ fun ReportsScreen() {
                                                     add("إجمالي المنتجات: ${report.totalProducts}")
                                                     add("المنتجات التي تم عدّها: ${report.countedProductsCount}")
                                                     add("المنتجات التي لم يتم عدّها: ${report.uncountedProductsCount}")
+                                                    add("نسبة إكمال العد: ${formatQuantity(report.countingPercentage)}%")
                                                     add("المنتجات المطابقة: ${report.matchingProducts}")
                                                     add("منتجات العجز: ${report.shortageProducts}")
                                                     add("منتجات الزيادة: ${report.surplusProducts}")
                                                     add("إجمالي العجز: ${formatQuantity(report.totalShortage)}")
                                                     add("إجمالي الزيادة: ${formatQuantity(report.totalSurplus)}")
+                                                    add("الفرق الصافي: ${formatQuantity(report.netDifference)}")
 
                                                     add("")
                                                     add("تفاصيل المنتجات")
@@ -391,11 +528,8 @@ fun ReportsScreen() {
                                             }
 
                                             exportMessage = if (file != null) {
-
                                                 "تم إنشاء PDF بنجاح:\n${file.absolutePath}"
-
                                             } else {
-
                                                 "تعذر إنشاء ملف PDF"
                                             }
 
@@ -410,16 +544,22 @@ fun ReportsScreen() {
                                         }
                                     }
                                 },
-                                enabled = exportingId != report.inventory.id,
+                                enabled = exportingId == -1,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
 
-                                Text("تصدير PDF")
+                                Text(
+                                    if (exportingId == report.inventory.id)
+                                        "جارٍ إنشاء PDF..."
+                                    else
+                                        "تصدير PDF"
+                                )
                             }
 
                             Spacer(modifier = Modifier.height(8.dp))
 
                             // تصدير Excel
+
                             OutlinedButton(
                                 onClick = {
 
@@ -430,11 +570,11 @@ fun ReportsScreen() {
 
                                         try {
 
-                                            val file = withContext(
+                                            val rows = withContext(
                                                 Dispatchers.IO
                                             ) {
 
-                                                val rows = buildList<List<String>> {
+                                                buildList<List<String>> {
 
                                                     add(
                                                         listOf(
@@ -462,13 +602,7 @@ fun ReportsScreen() {
 
                                                     add(emptyList())
 
-                                                    add(
-                                                        listOf(
-                                                            "تقرير الجرد السنوي",
-                                                            "",
-                                                            ""
-                                                        )
-                                                    )
+                                                    add(listOf("تقرير الجرد السنوي"))
 
                                                     add(
                                                         listOf(
@@ -488,61 +622,25 @@ fun ReportsScreen() {
 
                                                     add(listOf("ملخص الجرد"))
 
-                                                    add(
-                                                        listOf(
-                                                            "إجمالي المنتجات",
-                                                            report.totalProducts.toString()
-                                                        )
-                                                    )
+                                                    add(listOf("إجمالي المنتجات", report.totalProducts.toString()))
 
-                                                    add(
-                                                        listOf(
-                                                            "المنتجات التي تم عدّها",
-                                                            report.countedProductsCount.toString()
-                                                        )
-                                                    )
+                                                    add(listOf("المنتجات التي تم عدّها", report.countedProductsCount.toString()))
 
-                                                    add(
-                                                        listOf(
-                                                            "المنتجات التي لم يتم عدّها",
-                                                            report.uncountedProductsCount.toString()
-                                                        )
-                                                    )
+                                                    add(listOf("المنتجات التي لم يتم عدّها", report.uncountedProductsCount.toString()))
 
-                                                    add(
-                                                        listOf(
-                                                            "المنتجات المطابقة",
-                                                            report.matchingProducts.toString()
-                                                        )
-                                                    )
+                                                    add(listOf("نسبة إكمال العد", "${formatQuantity(report.countingPercentage)}%"))
 
-                                                    add(
-                                                        listOf(
-                                                            "منتجات العجز",
-                                                            report.shortageProducts.toString()
-                                                        )
-                                                    )
+                                                    add(listOf("المنتجات المطابقة", report.matchingProducts.toString()))
 
-                                                    add(
-                                                        listOf(
-                                                            "منتجات الزيادة",
-                                                            report.surplusProducts.toString()
-                                                        )
-                                                    )
+                                                    add(listOf("منتجات العجز", report.shortageProducts.toString()))
 
-                                                    add(
-                                                        listOf(
-                                                            "إجمالي العجز",
-                                                            formatQuantity(report.totalShortage)
-                                                        )
-                                                    )
+                                                    add(listOf("منتجات الزيادة", report.surplusProducts.toString()))
 
-                                                    add(
-                                                        listOf(
-                                                            "إجمالي الزيادة",
-                                                            formatQuantity(report.totalSurplus)
-                                                        )
-                                                    )
+                                                    add(listOf("إجمالي العجز", formatQuantity(report.totalShortage)))
+
+                                                    add(listOf("إجمالي الزيادة", formatQuantity(report.totalSurplus)))
+
+                                                    add(listOf("الفرق الصافي", formatQuantity(report.netDifference)))
 
                                                     add(emptyList())
 
@@ -574,15 +672,9 @@ fun ReportsScreen() {
                                                                 formatQuantity(item.difference)
 
                                                             result = when {
-
-                                                                item.difference < 0 ->
-                                                                    "عجز"
-
-                                                                item.difference > 0 ->
-                                                                    "زيادة"
-
-                                                                else ->
-                                                                    "مطابق"
+                                                                item.difference < 0 -> "عجز"
+                                                                item.difference > 0 -> "زيادة"
+                                                                else -> "مطابق"
                                                             }
 
                                                             countStatus = "تم العد"
@@ -608,6 +700,11 @@ fun ReportsScreen() {
                                                         )
                                                     }
                                                 }
+                                            }
+
+                                            val file = withContext(
+                                                Dispatchers.IO
+                                            ) {
 
                                                 ExportManager.exportExcel(
                                                     context = context,
@@ -617,11 +714,8 @@ fun ReportsScreen() {
                                             }
 
                                             exportMessage = if (file != null) {
-
                                                 "تم إنشاء ملف Excel بنجاح:\n${file.absolutePath}"
-
                                             } else {
-
                                                 "تعذر إنشاء ملف Excel"
                                             }
 
@@ -636,21 +730,34 @@ fun ReportsScreen() {
                                         }
                                     }
                                 },
-                                enabled = exportingId != report.inventory.id,
+                                enabled = exportingId == -1,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
 
-                                Text("تصدير Excel (XLSX)")
+                                Text(
+                                    if (exportingId == report.inventory.id)
+                                        "جارٍ إنشاء Excel..."
+                                    else
+                                        "تصدير Excel (XLSX)"
+                                )
                             }
 
-                            if (exportMessage.isNotBlank()) {
+                            if (exportMessage.isNotBlank() &&
+                                exportingId == -1
+                            ) {
 
                                 Spacer(modifier = Modifier.height(8.dp))
 
                                 Text(
                                     text = exportMessage,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = if (exportMessage.contains("تعذر") ||
+                                        exportMessage.contains("خطأ")
+                                    ) {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        MaterialTheme.colorScheme.primary
+                                    }
                                 )
                             }
                         }
@@ -661,7 +768,6 @@ fun ReportsScreen() {
     }
 }
 
-// صف بيانات التقرير
 @Composable
 private fun ReportRow(
     title: String,
@@ -684,7 +790,6 @@ private fun ReportRow(
     }
 }
 
-// تنسيق الكميات
 private fun formatQuantity(value: Double): String {
 
     return if (value % 1.0 == 0.0) {
