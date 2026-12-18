@@ -10,23 +10,35 @@ class ProductRepository(
         return productDao.getAllProducts()
     }
 
-    suspend fun getProductById(id: Long): Product? {
+    suspend fun getProductById(id: Int): Product? {
         return productDao.getProductById(id)
     }
 
-    suspend fun addProduct(product: Product): Long {
-        return productDao.insert(product)
+    suspend fun addProduct(product: Product) {
+        productDao.insertProduct(product)
     }
 
     suspend fun updateProduct(product: Product) {
-        productDao.update(product)
+        productDao.updateProduct(product)
     }
 
-    suspend fun deleteProduct(id: Long) {
-        productDao.deleteProduct(id)
+    suspend fun deleteProduct(product: Product) {
+        productDao.deleteProduct(product)
     }
 
-    suspend fun getProductsCount(): Int {
+    fun getProductsCount(): Flow<Int> {
         return productDao.getProductsCount()
+    }
+
+    fun searchProducts(search: String): Flow<List<Product>> {
+        return productDao.searchProducts(search)
+    }
+
+    fun getLowStockProducts(): Flow<List<Product>> {
+        return productDao.getLowStockProducts()
+    }
+
+    fun getExpiredProducts(date: Long): Flow<List<Product>> {
+        return productDao.getExpiredProducts(date)
     }
 }
