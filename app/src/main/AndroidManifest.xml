@@ -1,13 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- صلاحية استخدام الكاميرا -->
     <uses-permission android:name="android.permission.CAMERA" />
-
-    <!-- صلاحية إرسال الإشعارات -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <!-- الكاميرا ليست شرطاً لتثبيت التطبيق -->
     <uses-feature
         android:name="android.hardware.camera"
         android:required="false" />
@@ -28,6 +24,19 @@
             </intent-filter>
 
         </activity>
+
+        <!-- مشاركة التقارير والنسخ الاحتياطية -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+
+        </provider>
 
     </application>
 
