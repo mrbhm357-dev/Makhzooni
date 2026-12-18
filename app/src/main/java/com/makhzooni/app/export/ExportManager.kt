@@ -8,17 +8,12 @@ import java.util.zip.ZipOutputStream
 
 object ExportManager {
 
-    // الحصول على مجلد التصدير
     private fun getExportDirectory(context: Context): File? {
-
         return try {
             val baseDirectory =
                 context.getExternalFilesDir(null) ?: context.filesDir
 
-            val directory = File(
-                baseDirectory,
-                "MakhzooniExports"
-            )
+            val directory = File(baseDirectory, "MakhzooniExports")
 
             if (!directory.exists() && !directory.mkdirs()) {
                 return null
@@ -29,15 +24,12 @@ object ExportManager {
             }
 
             directory
-
         } catch (e: Exception) {
             null
         }
     }
 
-    // حماية اسم الملف
     private fun safeFileName(name: String): String? {
-
         val cleaned = name
             .substringAfterLast('/')
             .substringAfterLast('\\')
@@ -51,7 +43,6 @@ object ExportManager {
         return cleaned
     }
 
-    // تصدير النصوص وملفات CSV
     fun exportText(
         context: Context,
         fileName: String,
@@ -59,50 +50,28 @@ object ExportManager {
     ): File? {
 
         return try {
-
-            val directory = getExportDirectory(context)
-                ?: return null
-
-            val name = safeFileName(fileName)
-                ?: return null
+            val directory = getExportDirectory(context) ?: return null
+            val name = safeFileName(fileName) ?: return null
 
             val file = File(directory, name)
             val temporaryFile = File(directory, "$name.tmp")
 
-            try {
-
-                FileOutputStream(temporaryFile).use { output ->
-                    output.write(content.toByteArray(Charsets.UTF_8))
-                    output.flush()
-                    output.fd.sync()
-                }
-
-                if (file.exists() && !file.delete()) {
-                    return null
-                }
-
-                if (!temporaryFile.renameTo(file)) {
-                    temporaryFile.copyTo(file, overwrite = true)
-                    temporaryFile.delete()
-                }
-
-                if (file.exists() && file.length() >= 0) {
-                    file
-                } else {
-                    null
-                }
-
-            } catch (e: Exception) {
-                temporaryFile.delete()
-                null
+            FileOutputStream(temporaryFile).use { output ->
+                output.write(content.toByteArray(Charsets.UTF_8))
+                output.flush()
+                output.fd.sync()
             }
 
+            if (!replaceFile(temporaryFile, file)) {
+                return null
+            }
+
+            file.takeIf { it.exists() && it.isFile }
         } catch (e: Exception) {
             null
         }
     }
 
-    // إنشاء ملف Excel بصيغة XLSX
     fun exportExcel(
         context: Context,
         fileName: String,
@@ -111,11 +80,8 @@ object ExportManager {
 
         return try {
 
-            val directory = getExportDirectory(context)
-                ?: return null
-
-            val name = safeFileName(fileName)
-                ?: return null
+            val directory = getExportDirectory(context) ?: return null
+            val name = safeFileName(fileName) ?: return null
 
             val safeName = if (name.endsWith(".xlsx", true)) {
                 name
@@ -126,190 +92,277 @@ object ExportManager {
             val file = File(directory, safeName)
             val temporaryFile = File(directory, "$safeName.tmp")
 
-            try {
+            val columnCount = rows.maxOfOrNull { it.size } ?: 0
 
-                ZipOutputStream(
-                    FileOutputStream(temporaryFile)
-                ).use { zip ->
+            ZipOutputStream(
+                FileOutputStream(temporaryFile)
+            ).use { zip ->
 
-                    // أنواع الملفات
-                    addEntry(
-                        zip,
-                        "[Content_Types].xml",
-                        """
-                        <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-                        <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-                            <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-                            <Default Extension="xml" ContentType="application/xml"/>
-                            <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
-                            <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
-                        </Types>
-                        """.trimIndent()
+                addEntry(
+                    zip,
+                    "[Content_Types].xml",
+                    """
+                    <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+                    <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+                        <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+                        <Default Extension="xml" ContentType="application/xml"/>
+                        <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+                        <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+                        <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+                    </Types>
+                    """.trimIndent()
+                )
+
+                addEntry(
+                    zip,
+                    "_rels/.rels",
+                    """
+                    <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+                    <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+                        <Relationship Id="rId1"
+                            Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument"
+                            Target="xl/workbook.xml"/>
+                    </Relationships>
+                    """.trimIndent()
+                )
+
+                addEntry(
+                    zip,
+                    "xl/workbook.xml",
+                    """
+                    <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+                    <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+                        xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+                        <sheets>
+                            <sheet name="تقرير الجرد" sheetId="1" r:id="rId1"/>
+                        </sheets>
+                    </workbook>
+                    """.trimIndent()
+                )
+
+                addEntry(
+                    zip,
+                    "xl/_rels/workbook.xml.rels",
+                    """
+                    <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+                    <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+                        <Relationship Id="rId1"
+                            Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet"
+                            Target="worksheets/sheet1.xml"/>
+                        <Relationship Id="rId2"
+                            Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles"
+                            Target="styles.xml"/>
+                    </Relationships>
+                    """.trimIndent()
+                )
+
+                // تنسيقات Excel
+                addEntry(
+                    zip,
+                    "xl/styles.xml",
+                    """
+                    <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+                    <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+
+                        <fonts count="2">
+                            <font>
+                                <sz val="11"/>
+                                <name val="Arial"/>
+                                <family val="2"/>
+                            </font>
+                            <font>
+                                <b/>
+                                <sz val="12"/>
+                                <color rgb="FFFFFFFF"/>
+                                <name val="Arial"/>
+                                <family val="2"/>
+                            </font>
+                        </fonts>
+
+                        <fills count="3">
+                            <fill>
+                                <patternFill patternType="none"/>
+                            </fill>
+                            <fill>
+                                <patternFill patternType="gray125"/>
+                            </fill>
+                            <fill>
+                                <patternFill patternType="solid">
+                                    <fgColor rgb="FF245A81"/>
+                                    <bgColor indexed="64"/>
+                                </patternFill>
+                            </fill>
+                        </fills>
+
+                        <borders count="2">
+                            <border>
+                                <left/>
+                                <right/>
+                                <top/>
+                                <bottom/>
+                                <diagonal/>
+                            </border>
+                            <border>
+                                <left style="thin">
+                                    <color rgb="FFD9E2F3"/>
+                                </left>
+                                <right style="thin">
+                                    <color rgb="FFD9E2F3"/>
+                                </right>
+                                <top style="thin">
+                                    <color rgb="FFD9E2F3"/>
+                                </top>
+                                <bottom style="thin">
+                                    <color rgb="FFD9E2F3"/>
+                                </bottom>
+                                <diagonal/>
+                            </border>
+                        </borders>
+
+                        <cellStyleXfs count="1">
+                            <xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>
+                        </cellStyleXfs>
+
+                        <cellXfs count="3">
+                            <xf numFmtId="0" fontId="0" fillId="0"
+                                borderId="1" xfId="0">
+                                <alignment horizontal="right"
+                                    vertical="center"
+                                    wrapText="1"/>
+                            </xf>
+
+                            <xf numFmtId="0" fontId="1" fillId="2"
+                                borderId="1" xfId="0">
+                                <alignment horizontal="center"
+                                    vertical="center"
+                                    wrapText="1"/>
+                            </xf>
+
+                            <xf numFmtId="0" fontId="0" fillId="0"
+                                borderId="1" xfId="0">
+                                <alignment horizontal="center"
+                                    vertical="center"
+                                    wrapText="1"/>
+                            </xf>
+                        </cellXfs>
+
+                        <cellStyles count="1">
+                            <cellStyle name="Normal" xfId="0" builtinId="0"/>
+                        </cellStyles>
+
+                    </styleSheet>
+                    """.trimIndent()
+                )
+
+                // إنشاء ورقة العمل
+                val sheet = buildString {
+
+                    append(
+                        """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"""
                     )
 
-                    // العلاقات الرئيسية
-                    addEntry(
-                        zip,
-                        "_rels/.rels",
-                        """
-                        <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-                        <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-                            <Relationship Id="rId1"
-                                Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument"
-                                Target="xl/workbook.xml"/>
-                        </Relationships>
-                        """.trimIndent()
+                    append(
+                        """<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">"""
                     )
 
-                    // المصنف
-                    addEntry(
-                        zip,
-                        "xl/workbook.xml",
-                        """
-                        <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-                        <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
-                            xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-                            <sheets>
-                                <sheet name="تقرير الجرد" sheetId="1" r:id="rId1"/>
-                            </sheets>
-                        </workbook>
-                        """.trimIndent()
+                    append("""<sheetViews><sheetView workbookViewId="0" rightToLeft="1">""")
+                    append(
+                        """<pane ySplit="1" topLeftCell="A2" activePane="bottomRight" state="frozen"/>"""
                     )
-
-                    // علاقات المصنف
-                    addEntry(
-                        zip,
-                        "xl/_rels/workbook.xml.rels",
-                        """
-                        <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-                        <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-                            <Relationship Id="rId1"
-                                Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet"
-                                Target="worksheets/sheet1.xml"/>
-                        </Relationships>
-                        """.trimIndent()
+                    append(
+                        """<selection pane="bottomRight" activeCell="A2" sqref="A2"/>"""
                     )
+                    append("</sheetView></sheetViews>")
 
-                    // إنشاء ورقة العمل
-                    val sheet = buildString {
+                    // تحديد عرض الأعمدة
+                    if (columnCount > 0) {
+                        append("<cols>")
 
-                        append(
-                            """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"""
-                        )
+                        for (column in 1..columnCount) {
+                            val maxLength = rows.maxOfOrNull {
+                                it.getOrNull(column - 1)?.length ?: 0
+                            } ?: 10
 
-                        append(
-                            """<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">"""
-                        )
+                            val width = (maxLength + 4)
+                                .coerceIn(12, 40)
 
-                        append("<sheetData>")
-
-                        rows.forEachIndexed { rowIndex, row ->
-
-                            val rowNumber = rowIndex + 1
-
-                            append("""<row r="$rowNumber">""")
-
-                            row.forEachIndexed { columnIndex, value ->
-
-                                val cellReference =
-                                    columnName(columnIndex + 1) + rowNumber
-
-                                append(
-                                    """<c r="$cellReference" t="inlineStr"><is><t xml:space="preserve">${escapeXml(value)}</t></is></c>"""
-                                )
-                            }
-
-                            append("</row>")
+                            append(
+                                """<col min="$column" max="$column" width="$width" customWidth="1"/>"""
+                            )
                         }
 
-                        append("</sheetData>")
-                        append("</worksheet>")
+                        append("</cols>")
                     }
 
-                    addEntry(
-                        zip,
-                        "xl/worksheets/sheet1.xml",
-                        sheet
-                    )
+                    append("<sheetData>")
+
+                    rows.forEachIndexed { rowIndex, row ->
+
+                        val rowNumber = rowIndex + 1
+
+                        append("""<row r="$rowNumber" ht="24" customHeight="1">""")
+
+                        for (columnIndex in 0 until columnCount) {
+
+                            val value = row.getOrNull(columnIndex) ?: ""
+                            val cellReference =
+                                columnName(columnIndex + 1) + rowNumber
+
+                            val style = if (rowIndex == 0) 1 else 0
+
+                            append(
+                                """<c r="$cellReference" s="$style" t="inlineStr"><is><t xml:space="preserve">${escapeXml(value)}</t></is></c>"""
+                            )
+                        }
+
+                        append("</row>")
+                    }
+
+                    append("</sheetData>")
+
+                    // إضافة التصفية عند وجود بيانات
+                    if (rows.size > 1 && columnCount > 0) {
+                        val lastCell =
+                            columnName(columnCount) + rows.size
+
+                        append(
+                            """<autoFilter ref="A1:$lastCell"/>"""
+                        )
+                    }
+
+                    append("</worksheet>")
                 }
 
-                if (!temporaryFile.exists() || temporaryFile.length() == 0L) {
-                    temporaryFile.delete()
-                    return null
-                }
-
-                if (file.exists() && !file.delete()) {
-                    temporaryFile.delete()
-                    return null
-                }
-
-                if (!temporaryFile.renameTo(file)) {
-                    temporaryFile.copyTo(file, overwrite = true)
-                    temporaryFile.delete()
-                }
-
-                if (file.exists() && file.length() > 0L) {
-                    file
-                } else {
-                    null
-                }
-
-            } catch (e: Exception) {
-
-                temporaryFile.delete()
-                null
+                addEntry(
+                    zip,
+                    "xl/worksheets/sheet1.xml",
+                    sheet
+                )
             }
+
+            if (!temporaryFile.exists() || temporaryFile.length() == 0L) {
+                temporaryFile.delete()
+                return null
+            }
+
+            if (!replaceFile(temporaryFile, file)) {
+                return null
+            }
+
+            file.takeIf { it.exists() && it.length() > 0L }
 
         } catch (e: Exception) {
             null
         }
     }
 
-    // إضافة ملف داخل حزمة Excel
-    private fun addEntry(
-        zip: ZipOutputStream,
-        name: String,
-        content: String
-    ) {
+    private fun replaceFile(
+        temporaryFile: File,
+        destinationFile: File
+    ): Boolean {
 
-        zip.putNextEntry(ZipEntry(name))
+        return try {
 
-        zip.write(
-            content.toByteArray(Charsets.UTF_8)
-        )
-
-        zip.closeEntry()
-    }
-
-    // تحويل رقم العمود إلى حروف Excel
-    private fun columnName(number: Int): String {
-
-        var value = number
-        val result = StringBuilder()
-
-        while (value > 0) {
-
-            val remainder = (value - 1) % 26
-
-            result.insert(
-                0,
-                ('A'.code + remainder).toChar()
-            )
-
-            value = (value - 1) / 26
-        }
-
-        return result.toString()
-    }
-
-    // حماية النصوص داخل XML
-    private fun escapeXml(value: String): String {
-
-        return value
-            .replace("&", "&amp;")
-            .replace("<", "&lt;")
-            .replace(">", "&gt;")
-            .replace("\"", "&quot;")
-            .replace("'", "&apos;")
-    }
-}
+            if (destinationFile.exists() && !destinationFile.delete()) {
+                return false
+            }
