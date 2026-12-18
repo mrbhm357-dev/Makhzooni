@@ -1,10 +1,17 @@
 package com.makhzooni.app
 
+import android.Manifest
+import android.os.Build
 import android.os.Bundle
 import android.content.Context
+import android.content.pm.PackageManager
+
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -18,6 +25,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
 import com.makhzooni.app.data.AppDatabase
+import com.makhzooni.app.expiry.ExpiryNotificationHelper
+import com.makhzooni.app.expiry.ExpiryWorkScheduler
 
 import com.makhzooni.app.screens.HomeScreen
 import com.makhzooni.app.screens.ProductsScreen
@@ -47,6 +56,38 @@ class MainActivity : ComponentActivity() {
 fun MakhzooniApp() {
 
     val context = LocalContext.current
+
+    // طلب إذن الإشعارات
+    val notificationPermissionLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.RequestPermission()
+        ) { granted ->
+            if (granted) {
+                ExpiryNotificationHelper.createNotificationChannel(context)
+            }
+        }
+
+    // تجهيز نظام التنبيهات عند تشغيل التطبيق
+    LaunchedEffect(Unit) {
+
+        ExpiryNotificationHelper.createNotificationChannel(context)
+
+        ExpiryWorkScheduler.schedule(context)
+
+        if (Build.VERSION.SDK_INT >= 33) {
+
+            val permissionGranted =
+                context.checkSelfPermission(
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+
+            if (!permissionGranted) {
+                notificationPermissionLauncher.launch(
+                    Manifest.permission.POST_NOTIFICATIONS
+                )
+            }
+        }
+    }
 
     val preferences = remember {
         context.getSharedPreferences(
@@ -154,7 +195,6 @@ fun MakhzooniApp() {
 
                 when (currentScreen) {
 
-                    // الصفحة الرئيسية
                     "home" -> {
 
                         HomeScreen(
@@ -164,7 +204,6 @@ fun MakhzooniApp() {
                         )
                     }
 
-                    // إدارة المنتجات
                     "products" -> {
 
                         ProductsScreen(
@@ -178,7 +217,6 @@ fun MakhzooniApp() {
                         )
                     }
 
-                    // قارئ الباركود
                     "barcode_scanner" -> {
 
                         BarcodeScannerScreen(
@@ -192,7 +230,6 @@ fun MakhzooniApp() {
                         )
                     }
 
-                    // نتيجة الباركود
                     "barcode_result" -> {
 
                         BarcodeResultScreen(
@@ -212,7 +249,6 @@ fun MakhzooniApp() {
                         )
                     }
 
-                    // الجرد السنوي
                     "inventory" -> {
 
                         InventoryScreen(
@@ -223,7 +259,6 @@ fun MakhzooniApp() {
                         )
                     }
 
-                    // تفاصيل الجرد
                     "inventory_details" -> {
 
                         val inventoryId = currentInventoryId
@@ -248,37 +283,31 @@ fun MakhzooniApp() {
                         }
                     }
 
-                    // مقارنة الجرد السنوي
                     "inventory_comparison" -> {
 
                         InventoryComparisonScreen()
                     }
 
-                    // حركة المخزون
                     "stock_movements" -> {
 
                         StockMovementScreen()
                     }
 
-                    // التقارير
                     "reports" -> {
 
                         ReportsScreen()
                     }
 
-                    // النسخ الاحتياطي والاستعادة
                     "backup" -> {
 
                         BackupScreen()
                     }
 
-                    // تواريخ الصلاحية
                     "expiry" -> {
 
                         ExpiryScreen()
                     }
 
-                    // إعدادات المنشأة
                     "business_settings" -> {
 
                         BusinessSettingsScreen(
@@ -288,7 +317,6 @@ fun MakhzooniApp() {
                         )
                     }
 
-                    // إعدادات المظهر
                     "appearance" -> {
 
                         AppearanceSettingsScreen(
@@ -325,7 +353,6 @@ fun MakhzooniApp() {
                         )
                     }
 
-                    // أي مسار غير معروف
                     else -> {
 
                         MissingInventoryScreen(
