@@ -46,6 +46,10 @@ fun ExpiryScreen() {
         mutableStateOf("الكل")
     }
 
+    var searchQuery by remember {
+        mutableStateOf("")
+    }
+
     var showDialog by remember {
         mutableStateOf(false)
     }
@@ -70,30 +74,56 @@ fun ExpiryScreen() {
         products.associateBy { it.id }
     }
 
-    val filteredBatches = batches.filter { batch ->
+    val filteredBatches = remember(
+        batches,
+        selectedFilter,
+        searchQuery,
+        productMap
+    ) {
 
-        when (selectedFilter) {
+        batches.filter { batch ->
 
-            "منتهية" -> {
-                batch.expiryDate != null &&
-                    ExpiryManager.isExpired(batch.expiryDate)
+            val productName =
+                productMap[batch.productId]?.name ?: "منتج غير معروف"
+
+            val matchesSearch =
+                searchQuery.isBlank() ||
+                productName.contains(
+                    searchQuery.trim(),
+                    ignoreCase = true
+                )
+
+            val matchesFilter = when (selectedFilter) {
+
+                "منتهية" -> {
+                    batch.expiryDate != null &&
+                        ExpiryManager.isExpired(batch.expiryDate)
+                }
+
+                "قريبة" -> {
+                    batch.expiryDate != null &&
+                        ExpiryManager.needsWarning(batch.expiryDate) &&
+                        !ExpiryManager.isExpired(batch.expiryDate)
+                }
+
+                "صالحة" -> {
+                    batch.expiryDate != null &&
+                        !ExpiryManager.isExpired(batch.expiryDate) &&
+                        !ExpiryManager.needsWarning(batch.expiryDate)
+                }
+
+                "بدون تاريخ" -> {
+                    batch.expiryDate == null
+                }
+
+                else -> true
             }
 
-            "قريبة" -> {
-                batch.expiryDate != null &&
-                    ExpiryManager.needsWarning(batch.expiryDate) &&
-                    !ExpiryManager.isExpired(batch.expiryDate)
-            }
+            matchesSearch && matchesFilter
 
-            "بدون تاريخ" -> {
-                batch.expiryDate == null
-            }
-
-            else -> true
+        }.let {
+            ExpiryManager.sortByNearestExpiry(it)
         }
-
-    }.let {
-        ExpiryManager.sortByNearestExpiry(it)
     }
 
     val expiredCount = batches.count {
@@ -105,6 +135,12 @@ fun ExpiryScreen() {
         it.expiryDate != null &&
             ExpiryManager.needsWarning(it.expiryDate) &&
             !ExpiryManager.isExpired(it.expiryDate)
+    }
+
+    val validCount = batches.count {
+        it.expiryDate != null &&
+            !ExpiryManager.isExpired(it.expiryDate) &&
+            !ExpiryManager.needsWarning(it.expiryDate)
     }
 
     Scaffold(
@@ -163,7 +199,45 @@ fun ExpiryScreen() {
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Card(
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("دفعات صالحة")
+
+                    Text(
+                        text = validCount.toString(),
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = {
+                    searchQuery = it
+                },
+                modifier = Modifier.fillMaxWidth(),
+                label = {
+                    Text("البحث عن منتج")
+                },
+                placeholder = {
+                    Text("اكتب اسم المنتج")
+                },
+                singleLine = true,
+                enabled = !loading
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
 
             Text(
                 text = "تصفية الدفعات",
@@ -181,6 +255,7 @@ fun ExpiryScreen() {
                     "الكل",
                     "منتهية",
                     "قريبة",
+                    "صالحة",
                     "بدون تاريخ"
                 ).forEach { filter ->
 
@@ -226,10 +301,19 @@ fun ExpiryScreen() {
             if (filteredBatches.isEmpty()) {
 
                 Box(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(16.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("لا توجد دفعات في هذا التصنيف")
+
+                    Text(
+                        if (batches.isEmpty()) {
+                            "لا توجد دفعات مسجلة حتى الآن"
+                        } else {
+                            "لا توجد دفعات مطابقة للبحث أو التصفية"
+                        }
+                    )
                 }
 
             } else {
@@ -263,7 +347,6 @@ fun ExpiryScreen() {
         }
     }
 
-    // نافذة إضافة أو تعديل دفعة
     if (showDialog) {
 
         BatchDialog(
@@ -311,7 +394,6 @@ fun ExpiryScreen() {
         )
     }
 
-    // تأكيد حذف الدفعة
     batchToDelete?.let { batch ->
 
         AlertDialog(
@@ -379,7 +461,6 @@ fun ExpiryScreen() {
     }
 }
 
-// بطاقة الإحصائيات
 @Composable
 fun SummaryCard(
     title: String,
@@ -405,7 +486,6 @@ fun SummaryCard(
     }
 }
 
-// بطاقة الدفعة
 @Composable
 fun ExpiryBatchCard(
     batch: StockBatch,
@@ -519,7 +599,6 @@ fun ExpiryBatchCard(
     }
 }
 
-// نافذة إضافة وتعديل الدفعات
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BatchDialog(
