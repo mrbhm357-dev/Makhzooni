@@ -1,6 +1,7 @@
 package com.makhzooni.app
 
 import android.os.Bundle
+import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -29,6 +30,7 @@ import com.makhzooni.app.screens.AppearanceSettingsScreen
 import com.makhzooni.app.screens.InventoryComparisonScreen
 import com.makhzooni.app.screens.StockMovementScreen
 import com.makhzooni.app.screens.BarcodeScannerScreen
+import com.makhzooni.app.screens.BusinessSettingsScreen
 
 class MainActivity : ComponentActivity() {
 
@@ -49,7 +51,7 @@ fun MakhzooniApp() {
     val preferences = remember {
         context.getSharedPreferences(
             "makhzooni_settings",
-            android.content.Context.MODE_PRIVATE
+            Context.MODE_PRIVATE
         )
     }
 
@@ -113,6 +115,7 @@ fun MakhzooniApp() {
     BackHandler(
         enabled = currentScreen != "home"
     ) {
+
         when (currentScreen) {
 
             "inventory_details" -> {
@@ -151,7 +154,9 @@ fun MakhzooniApp() {
 
                 when (currentScreen) {
 
+                    // الصفحة الرئيسية
                     "home" -> {
+
                         HomeScreen(
                             onNavigate = { screen ->
                                 currentScreen = screen
@@ -159,7 +164,9 @@ fun MakhzooniApp() {
                         )
                     }
 
+                    // إدارة المنتجات
                     "products" -> {
+
                         ProductsScreen(
                             initialBarcode = scannedBarcode.takeIf {
                                 it.isNotBlank()
@@ -171,10 +178,12 @@ fun MakhzooniApp() {
                         )
                     }
 
+                    // قارئ الباركود
                     "barcode_scanner" -> {
+
                         BarcodeScannerScreen(
                             onBarcodeDetected = { code ->
-                                scannedBarcode = code
+                                scannedBarcode = code.trim()
                                 currentScreen = "barcode_result"
                             },
                             onBack = {
@@ -183,7 +192,9 @@ fun MakhzooniApp() {
                         )
                     }
 
+                    // نتيجة الباركود
                     "barcode_result" -> {
+
                         BarcodeResultScreen(
                             barcode = scannedBarcode,
 
@@ -201,7 +212,9 @@ fun MakhzooniApp() {
                         )
                     }
 
+                    // الجرد السنوي
                     "inventory" -> {
+
                         InventoryScreen(
                             onOpenInventory = { inventoryId ->
                                 currentInventoryId = inventoryId
@@ -210,6 +223,7 @@ fun MakhzooniApp() {
                         )
                     }
 
+                    // تفاصيل الجرد
                     "inventory_details" -> {
 
                         val inventoryId = currentInventoryId
@@ -234,32 +248,55 @@ fun MakhzooniApp() {
                         }
                     }
 
+                    // مقارنة الجرد السنوي
                     "inventory_comparison" -> {
+
                         InventoryComparisonScreen()
                     }
 
+                    // حركة المخزون
                     "stock_movements" -> {
+
                         StockMovementScreen()
                     }
 
+                    // التقارير
                     "reports" -> {
+
                         ReportsScreen()
                     }
 
+                    // النسخ الاحتياطي والاستعادة
                     "backup" -> {
+
                         BackupScreen()
                     }
 
+                    // تواريخ الصلاحية
                     "expiry" -> {
+
                         ExpiryScreen()
                     }
 
+                    // إعدادات المنشأة
+                    "business_settings" -> {
+
+                        BusinessSettingsScreen(
+                            onBack = {
+                                currentScreen = "home"
+                            }
+                        )
+                    }
+
+                    // إعدادات المظهر
                     "appearance" -> {
+
                         AppearanceSettingsScreen(
                             mode = appearanceMode,
                             selectedColor = selectedColor,
 
                             onModeChange = { newMode ->
+
                                 appearanceMode = newMode
 
                                 preferences.edit()
@@ -271,6 +308,7 @@ fun MakhzooniApp() {
                             },
 
                             onColorChange = { newColor ->
+
                                 selectedColor = newColor
 
                                 preferences.edit()
@@ -287,7 +325,9 @@ fun MakhzooniApp() {
                         )
                     }
 
+                    // أي مسار غير معروف
                     else -> {
+
                         MissingInventoryScreen(
                             onBack = {
                                 currentScreen = "home"
