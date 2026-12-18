@@ -1,5 +1,6 @@
 package com.makhzooni.app.screens
 
+import android.content.Context
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -24,15 +25,12 @@ data class InventoryReportData(
     val items: List<InventoryCountItem>
 ) {
 
-    // جميع المنتجات الموجودة في الجرد
     val totalProducts: Int
         get() = items.size
 
-    // المنتجات التي تم عدّها فعلياً
     val countedProducts: List<InventoryCountItem>
         get() = items.filter { it.isCounted }
 
-    // المنتجات التي لم يتم عدّها
     val uncountedProducts: List<InventoryCountItem>
         get() = items.filter { !it.isCounted }
 
@@ -42,31 +40,26 @@ data class InventoryReportData(
     val uncountedProductsCount: Int
         get() = uncountedProducts.size
 
-    // المنتجات المطابقة
     val matchingProducts: Int
         get() = countedProducts.count {
             it.difference == 0.0
         }
 
-    // المنتجات التي بها عجز
     val shortageProducts: Int
         get() = countedProducts.count {
             it.difference < 0.0
         }
 
-    // المنتجات التي بها زيادة
     val surplusProducts: Int
         get() = countedProducts.count {
             it.difference > 0.0
         }
 
-    // إجمالي العجز
     val totalShortage: Double
         get() = countedProducts
             .filter { it.difference < 0.0 }
             .sumOf { -it.difference }
 
-    // إجمالي الزيادة
     val totalSurplus: Double
         get() = countedProducts
             .filter { it.difference > 0.0 }
@@ -86,6 +79,30 @@ fun ReportsScreen() {
 
     val inventories by inventoryDao.getAllInventoryCounts()
         .collectAsState(initial = emptyList())
+
+    // قراءة بيانات المنشأة
+    val businessPreferences = remember {
+        context.getSharedPreferences(
+            "makhzooni_business",
+            Context.MODE_PRIVATE
+        )
+    }
+
+    val businessName = remember {
+        businessPreferences.getString("business_name", "") ?: ""
+    }
+
+    val businessPhone = remember {
+        businessPreferences.getString("business_phone", "") ?: ""
+    }
+
+    val businessAddress = remember {
+        businessPreferences.getString("business_address", "") ?: ""
+    }
+
+    val businessTaxNumber = remember {
+        businessPreferences.getString("business_tax_number", "") ?: ""
+    }
 
     val scope = rememberCoroutineScope()
 
@@ -149,6 +166,11 @@ fun ReportsScreen() {
 
         Text("ملخص نتائج عمليات الجرد السنوية")
 
+        if (businessName.isNotBlank()) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Text("المنشأة: $businessName")
+        }
+
         Spacer(modifier = Modifier.height(16.dp))
 
         if (loading) {
@@ -192,15 +214,16 @@ fun ReportsScreen() {
                                 style = MaterialTheme.typography.titleLarge
                             )
 
-                            Text(
-                                "السنة: ${report.inventory.year}"
-                            )
+                            Text("السنة: ${report.inventory.year}")
 
                             HorizontalDivider(
                                 modifier = Modifier.padding(vertical = 10.dp)
                             )
 
-                            // إحصائيات المنتجات
+                            Text(
+                                "إحصائيات المنتجات",
+                                style = MaterialTheme.typography.titleMedium
+                            )
 
                             ReportRow(
                                 "إجمالي المنتجات",
@@ -220,8 +243,6 @@ fun ReportsScreen() {
                             HorizontalDivider(
                                 modifier = Modifier.padding(vertical = 10.dp)
                             )
-
-                            // نتائج العد الفعلي
 
                             Text(
                                 "نتائج العد الفعلي",
@@ -259,10 +280,7 @@ fun ReportsScreen() {
 
                             Spacer(modifier = Modifier.height(12.dp))
 
-                            // =========================
                             // تصدير PDF
-                            // =========================
-
                             Button(
                                 onClick = {
 
@@ -279,6 +297,26 @@ fun ReportsScreen() {
 
                                                 val lines = buildList {
 
+                                                    add("بيانات المنشأة")
+
+                                                    if (businessName.isNotBlank()) {
+                                                        add("اسم المنشأة: $businessName")
+                                                    }
+
+                                                    if (businessPhone.isNotBlank()) {
+                                                        add("رقم الهاتف: $businessPhone")
+                                                    }
+
+                                                    if (businessAddress.isNotBlank()) {
+                                                        add("العنوان: $businessAddress")
+                                                    }
+
+                                                    if (businessTaxNumber.isNotBlank()) {
+                                                        add("الرقم الضريبي: $businessTaxNumber")
+                                                    }
+
+                                                    add("")
+                                                    add("تقرير الجرد السنوي")
                                                     add("اسم الجرد: ${report.inventory.name}")
                                                     add("السنة: ${report.inventory.year}")
                                                     add("")
@@ -381,10 +419,7 @@ fun ReportsScreen() {
 
                             Spacer(modifier = Modifier.height(8.dp))
 
-                            // =========================
-                            // تصدير Excel XLSX الحقيقي
-                            // =========================
-
+                            // تصدير Excel
                             OutlinedButton(
                                 onClick = {
 
@@ -401,7 +436,32 @@ fun ReportsScreen() {
 
                                                 val rows = buildList<List<String>> {
 
-                                                    // عنوان التقرير
+                                                    add(
+                                                        listOf(
+                                                            "بيانات المنشأة",
+                                                            "",
+                                                            ""
+                                                        )
+                                                    )
+
+                                                    if (businessName.isNotBlank()) {
+                                                        add(listOf("اسم المنشأة", businessName))
+                                                    }
+
+                                                    if (businessPhone.isNotBlank()) {
+                                                        add(listOf("رقم الهاتف", businessPhone))
+                                                    }
+
+                                                    if (businessAddress.isNotBlank()) {
+                                                        add(listOf("العنوان", businessAddress))
+                                                    }
+
+                                                    if (businessTaxNumber.isNotBlank()) {
+                                                        add(listOf("الرقم الضريبي", businessTaxNumber))
+                                                    }
+
+                                                    add(emptyList())
+
                                                     add(
                                                         listOf(
                                                             "تقرير الجرد السنوي",
@@ -426,7 +486,6 @@ fun ReportsScreen() {
 
                                                     add(emptyList())
 
-                                                    // ملخص الجرد
                                                     add(listOf("ملخص الجرد"))
 
                                                     add(
@@ -487,7 +546,6 @@ fun ReportsScreen() {
 
                                                     add(emptyList())
 
-                                                    // عناوين تفاصيل المنتجات
                                                     add(
                                                         listOf(
                                                             "اسم المنتج",
@@ -500,7 +558,6 @@ fun ReportsScreen() {
                                                         )
                                                     )
 
-                                                    // تفاصيل المنتجات
                                                     report.items.forEach { item ->
 
                                                         val actualQuantity: String
@@ -561,7 +618,7 @@ fun ReportsScreen() {
 
                                             exportMessage = if (file != null) {
 
-                                                "تم إنشاء ملف Excel الحقيقي بنجاح:\n${file.absolutePath}"
+                                                "تم إنشاء ملف Excel بنجاح:\n${file.absolutePath}"
 
                                             } else {
 
@@ -586,7 +643,6 @@ fun ReportsScreen() {
                                 Text("تصدير Excel (XLSX)")
                             }
 
-                            // رسالة التصدير
                             if (exportMessage.isNotBlank()) {
 
                                 Spacer(modifier = Modifier.height(8.dp))
@@ -605,10 +661,7 @@ fun ReportsScreen() {
     }
 }
 
-// =========================
 // صف بيانات التقرير
-// =========================
-
 @Composable
 private fun ReportRow(
     title: String,
@@ -631,10 +684,7 @@ private fun ReportRow(
     }
 }
 
-// =========================
 // تنسيق الكميات
-// =========================
-
 private fun formatQuantity(value: Double): String {
 
     return if (value % 1.0 == 0.0) {
