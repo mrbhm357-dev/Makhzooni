@@ -1,6 +1,7 @@
 package com.makhzooni.app.pdf
 
 import android.content.Context
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
 import android.text.Layout
@@ -9,7 +10,6 @@ import android.text.TextDirectionHeuristics
 import android.text.TextPaint
 import java.io.File
 import java.io.FileOutputStream
-import kotlin.math.ceil
 
 object PdfManager {
 
@@ -25,6 +25,7 @@ object PdfManager {
 
             val pageWidth = 595
             val pageHeight = 842
+
             val margin = 40
             val topMargin = 50
             val bottomMargin = 50
@@ -36,7 +37,7 @@ object PdfManager {
                 Paint.ANTI_ALIAS_FLAG
             ).apply {
                 textSize = 16f
-                color = android.graphics.Color.BLACK
+                color = Color.BLACK
             }
 
             val reportText = buildString {
@@ -58,20 +59,59 @@ object PdfManager {
                 .setLineSpacing(8f, 1f)
                 .build()
 
-            val totalPages = ceil(
-                layout.height.toDouble() / contentHeight
-            ).toInt().coerceAtLeast(1)
+            // تقسيم التقرير إلى صفحات عند حدود الأسطر
+            val pageRanges = mutableListOf<Pair<Int, Int>>()
 
-            for (pageNumber in 0 until totalPages) {
+            var firstLine = 0
+            var pageStartY = 0
+
+            while (firstLine < layout.lineCount) {
+
+                val pageEndY = pageStartY + contentHeight
+                var lastLine = firstLine
+
+                while (lastLine < layout.lineCount) {
+
+                    val lineBottom = layout.getLineBottom(lastLine)
+
+                    if (lineBottom > pageEndY && lastLine > firstLine) {
+                        break
+                    }
+
+                    lastLine++
+                }
+
+                if (lastLine == firstLine) {
+                    lastLine++
+                }
+
+                pageRanges.add(
+                    Pair(firstLine, lastLine)
+                )
+
+                pageStartY = layout.getLineTop(lastLine)
+                firstLine = lastLine
+            }
+
+            // إنشاء صفحات التقرير
+            pageRanges.forEachIndexed { index, range ->
 
                 val pageInfo = PdfDocument.PageInfo.Builder(
                     pageWidth,
                     pageHeight,
-                    pageNumber + 1
+                    index + 1
                 ).create()
 
                 val page = document.startPage(pageInfo)
                 val canvas = page.canvas
+
+                val startY = layout.getLineTop(range.first)
+
+                val endY = if (range.second < layout.lineCount) {
+                    layout.getLineTop(range.second)
+                } else {
+                    layout.height
+                }
 
                 canvas.save()
 
@@ -84,8 +124,14 @@ object PdfManager {
 
                 canvas.translate(
                     margin.toFloat(),
-                    topMargin.toFloat() -
-                        (pageNumber * contentHeight)
+                    topMargin.toFloat() - startY
+                )
+
+                canvas.clipRect(
+                    0f,
+                    startY.toFloat(),
+                    contentWidth.toFloat(),
+                    endY.toFloat()
                 )
 
                 layout.draw(canvas)
@@ -95,13 +141,19 @@ object PdfManager {
                 document.finishPage(page)
             }
 
+            // حفظ التقرير
+            val baseDirectory = context.getExternalFilesDir(null)
+                ?: context.filesDir
+
             val directory = File(
-                context.getExternalFilesDir(null),
+                baseDirectory,
                 "MakhzooniReports"
             )
 
-            if (!directory.exists()) {
-                directory.mkdirs()
+            if (!directory.exists() && !directory.mkdirs()) {
+                throw IllegalStateException(
+                    "تعذر إنشاء مجلد التقارير"
+                )
             }
 
             val file = File(
@@ -111,6 +163,7 @@ object PdfManager {
 
             FileOutputStream(file).use { output ->
                 document.writeTo(output)
+                output.flush()
             }
 
             file
