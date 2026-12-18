@@ -4,10 +4,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.makhzooni.app.data.AppDatabase
@@ -18,6 +21,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun InventoryScreen(
     onOpenInventory: (Int) -> Unit
@@ -56,12 +60,39 @@ fun InventoryScreen(
         mutableStateOf("")
     }
 
+    var searchQuery by remember {
+        mutableStateOf("")
+    }
+
     var message by remember {
         mutableStateOf("")
     }
 
     var saving by remember {
         mutableStateOf(false)
+    }
+
+    val filteredInventories = remember(
+        inventories,
+        searchQuery
+    ) {
+
+        inventories
+            .filter { inventory ->
+
+                searchQuery.isBlank() ||
+                    inventory.name.contains(
+                        searchQuery.trim(),
+                        ignoreCase = true
+                    ) ||
+                    inventory.year.toString().contains(
+                        searchQuery.trim()
+                    )
+            }
+            .sortedWith(
+                compareByDescending<InventoryCount> { it.year }
+                    .thenByDescending { it.createdAt }
+            )
     }
 
     Column(
@@ -72,7 +103,8 @@ fun InventoryScreen(
 
         Text(
             text = "الجرد السنوي",
-            fontSize = 28.sp
+            fontSize = 28.sp,
+            fontWeight = FontWeight.Bold
         )
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -89,73 +121,141 @@ fun InventoryScreen(
                 message = ""
                 showDialog = true
             },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !saving
         ) {
             Text("إنشاء جرد جديد")
         }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(
+                containerColor =
+                    MaterialTheme.colorScheme.secondaryContainer
+            )
+        ) {
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+
+                Text(
+                    "إجمالي سجلات الجرد",
+                    fontWeight = FontWeight.Medium
+                )
+
+                Text(
+                    inventories.size.toString(),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = {
+                searchQuery = it
+            },
+            modifier = Modifier.fillMaxWidth(),
+            label = {
+                Text("البحث في سجلات الجرد")
+            },
+            placeholder = {
+                Text("ابحث بالاسم أو السنة")
+            },
+            singleLine = true
+        )
 
         Spacer(modifier = Modifier.height(16.dp))
 
         Text(
             "سجلات الجرد السابقة",
-            style = MaterialTheme.typography.titleMedium
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold
         )
 
         Spacer(modifier = Modifier.height(8.dp))
 
         if (inventories.isEmpty()) {
 
-            Text("لا توجد سجلات جرد حتى الآن")
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentAlignment = androidx.compose.ui.Alignment.Center
+            ) {
+                Text("لا توجد سجلات جرد حتى الآن")
+            }
+
+        } else if (filteredInventories.isEmpty()) {
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentAlignment = androidx.compose.ui.Alignment.Center
+            ) {
+                Text("لا توجد سجلات مطابقة للبحث")
+            }
 
         } else {
 
             LazyColumn(
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
 
                 items(
-                    inventories,
+                    items = filteredInventories,
                     key = { it.id }
                 ) { inventory ->
 
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 5.dp)
                             .clickable {
                                 onOpenInventory(inventory.id)
                             }
                     ) {
 
                         Column(
-                            modifier = Modifier.padding(16.dp)
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
 
                             Text(
                                 inventory.name,
-                                style = MaterialTheme.typography.titleMedium
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
                             )
 
                             Text("السنة: ${inventory.year}")
 
-                            Text(
-                                "التاريخ: ${
-                                    SimpleDateFormat(
-                                        "yyyy/MM/dd",
-                                        Locale.getDefault()
-                                    ).format(Date(inventory.createdAt))
-                                }"
-                            )
+                            val date = remember(inventory.createdAt) {
+                                SimpleDateFormat(
+                                    "yyyy/MM/dd",
+                                    Locale.getDefault()
+                                ).format(Date(inventory.createdAt))
+                            }
+
+                            Text("تاريخ الإنشاء: $date")
 
                             if (inventory.notes.isNotBlank()) {
                                 Text("ملاحظات: ${inventory.notes}")
                             }
 
-                            Spacer(modifier = Modifier.height(6.dp))
-
                             Text(
                                 "اضغط لفتح تفاصيل الجرد",
-                                color = MaterialTheme.colorScheme.primary
+                                color = MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.bodySmall
                             )
                         }
                     }
@@ -190,7 +290,9 @@ fun InventoryScreen(
                         label = {
                             Text("اسم الجرد")
                         },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        enabled = !saving
                     )
 
                     Spacer(modifier = Modifier.height(8.dp))
@@ -205,7 +307,12 @@ fun InventoryScreen(
                         label = {
                             Text("السنة")
                         },
-                        modifier = Modifier.fillMaxWidth()
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        enabled = !saving
                     )
 
                     Spacer(modifier = Modifier.height(8.dp))
@@ -218,7 +325,8 @@ fun InventoryScreen(
                         label = {
                             Text("ملاحظات")
                         },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !saving
                     )
 
                     if (message.isNotBlank()) {
@@ -257,6 +365,7 @@ fun InventoryScreen(
                         } else {
 
                             saving = true
+                            message = ""
 
                             scope.launch {
 
