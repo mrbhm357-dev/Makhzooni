@@ -4,6 +4,9 @@
     <!-- صلاحية استخدام الكاميرا -->
     <uses-permission android:name="android.permission.CAMERA" />
 
+    <!-- صلاحية إرسال الإشعارات -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <!-- الكاميرا ليست شرطاً لتثبيت التطبيق -->
     <uses-feature
         android:name="android.hardware.camera"
