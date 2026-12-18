@@ -11,9 +11,9 @@ object BackupManager {
 
     private const val DATABASE_NAME = "makhzooni_database"
 
-    private const val DATABASE_VERSION = 7
+    private const val DATABASE_VERSION = 8
 
-    private val SUPPORTED_VERSIONS = 6..7
+    private val SUPPORTED_VERSIONS = 6..8
 
     @Synchronized
     fun createBackup(context: Context): File? {
@@ -36,9 +36,7 @@ object BackupManager {
             AppDatabase.closeDatabase()
             databaseClosed = true
 
-            val databaseFile = context.getDatabasePath(
-                DATABASE_NAME
-            )
+            val databaseFile = context.getDatabasePath(DATABASE_NAME)
 
             if (!databaseFile.exists()) {
                 return null
@@ -52,10 +50,7 @@ object BackupManager {
                 "MakhzooniBackups"
             )
 
-            if (
-                !backupDirectory.exists() &&
-                !backupDirectory.mkdirs()
-            ) {
+            if (!backupDirectory.exists() && !backupDirectory.mkdirs()) {
                 return null
             }
 
@@ -83,7 +78,6 @@ object BackupManager {
         } finally {
 
             if (databaseClosed) {
-
                 try {
                     AppDatabase.getDatabase(context)
                 } catch (_: Exception) {
@@ -98,12 +92,9 @@ object BackupManager {
         backupFile: File
     ): Boolean {
 
-        val databaseFile = context.getDatabasePath(
-            DATABASE_NAME
-        )
+        val databaseFile = context.getDatabasePath(DATABASE_NAME)
 
-        val directory = databaseFile.parentFile
-            ?: return false
+        val directory = databaseFile.parentFile ?: return false
 
         var temporaryFile: File? = null
         var oldDatabaseFile: File? = null
@@ -130,18 +121,17 @@ object BackupManager {
                 "$DATABASE_NAME.restore"
             )
 
-            temporaryFile.delete()
+            if (temporaryFile.exists() && !temporaryFile.delete()) {
+                return false
+            }
 
-            copyFile(
-                backupFile,
-                temporaryFile
-            )
+            copyFile(backupFile, temporaryFile)
 
             if (!isValidBackup(temporaryFile)) {
                 return false
             }
 
-            // التأكد من إنشاء نسخة احتياطية للبيانات الحالية
+            // إنشاء نسخة احتياطية من البيانات الحالية
             val currentBackup = createBackup(context)
 
             if (currentBackup == null) {
@@ -163,7 +153,12 @@ object BackupManager {
                     "$DATABASE_NAME.old"
                 )
 
-                oldDatabaseFile.delete()
+                if (
+                    oldDatabaseFile.exists() &&
+                    !oldDatabaseFile.delete()
+                ) {
+                    return false
+                }
 
                 if (!databaseFile.renameTo(oldDatabaseFile)) {
                     return false
@@ -179,7 +174,7 @@ object BackupManager {
 
             newDatabaseInstalled = true
 
-            // التحقق من قاعدة البيانات بعد التثبيت
+            // التحقق من سلامة القاعدة بعد التثبيت
             if (!isValidBackup(databaseFile)) {
                 return false
             }
@@ -187,7 +182,7 @@ object BackupManager {
             // نجاح الاستعادة
             restoredSuccessfully = true
 
-            // حذف القاعدة القديمة بعد التأكد من نجاح الاستعادة
+            // حذف القاعدة القديمة بعد نجاح التثبيت
             oldDatabaseFile?.delete()
 
             true
@@ -198,12 +193,11 @@ object BackupManager {
 
         } finally {
 
-            // تنظيف الملفات المؤقتة
             temporaryFile?.delete()
 
             if (!restoredSuccessfully) {
 
-                // محاولة التراجع واستعادة القاعدة القديمة
+                // التراجع عند فشل الاستعادة
                 try {
 
                     if (newDatabaseInstalled && databaseFile.exists()) {
@@ -217,7 +211,6 @@ object BackupManager {
 
                         if (!oldDatabaseFile.renameTo(databaseFile)) {
 
-                            // لا نحذف النسخة القديمة إذا تعذر إرجاعها
                             oldDatabaseFile.copyTo(
                                 databaseFile,
                                 overwrite = true
@@ -240,7 +233,7 @@ object BackupManager {
                 }
             }
 
-            // إبقاء القاعدة مغلقة بعد نجاح الاستعادة
+            // إبقاء قاعدة البيانات مغلقة بعد نجاح الاستعادة
             if (restoredSuccessfully) {
 
                 try {
@@ -293,7 +286,7 @@ object BackupManager {
 
             integrityOk &&
                 version in SUPPORTED_VERSIONS &&
-                hasRequiredTables(database)
+                hasRequiredTables(database, version)
 
         } catch (exception: Exception) {
 
@@ -305,17 +298,23 @@ object BackupManager {
         }
     }
 
-    // التأكد من وجود الجداول الأساسية
+    // التحقق من وجود الجداول المطلوبة
     private fun hasRequiredTables(
-        database: SQLiteDatabase
+        database: SQLiteDatabase,
+        version: Int
     ): Boolean {
 
-        val requiredTables = listOf(
+        val requiredTables = mutableListOf(
             "products",
             "stock_batches",
             "inventory_counts",
             "inventory_count_items"
         )
+
+        // جدول حركات المخزون موجود ابتداءً من الإصدار 8
+        if (version >= 8) {
+            requiredTables.add("stock_movements")
+        }
 
         return try {
 
