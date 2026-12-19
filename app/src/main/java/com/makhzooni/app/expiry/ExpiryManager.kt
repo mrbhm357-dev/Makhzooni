@@ -8,6 +8,7 @@ import java.time.temporal.ChronoUnit
 
 object ExpiryManager {
 
+    // ترتيب الدفعات حسب أقرب تاريخ انتهاء
     fun sortByNearestExpiry(
         batches: List<StockBatch>
     ): List<StockBatch> {
@@ -28,7 +29,7 @@ object ExpiryManager {
             .toLocalDate()
     }
 
-    // حساب عدد الأيام الفعلي بين اليوم وتاريخ الانتهاء
+    // حساب الأيام المتبقية حتى انتهاء الصلاحية
     fun getDaysRemaining(expiryDate: Long): Long {
 
         val today = LocalDate.now()
@@ -37,18 +38,18 @@ object ExpiryManager {
         return ChronoUnit.DAYS.between(today, expiry)
     }
 
-    // التحقق من انتهاء الصلاحية
+    // التحقق من انتهاء الصلاحية قبل اليوم
     fun isExpired(expiryDate: Long): Boolean {
 
         return toLocalDate(expiryDate).isBefore(LocalDate.now())
     }
 
-    // التنبيه إذا بقي 90 يوماً أو أقل
+    // التنبيه قبل انتهاء الصلاحية بشهر واحد
     fun needsWarning(expiryDate: Long): Boolean {
 
         val days = getDaysRemaining(expiryDate)
 
-        return days in 0..90
+        return days in 0..30
     }
 
     // التحقق من انتهاء الصلاحية اليوم
