@@ -9,381 +9,380 @@ import java.io.FileOutputStream
 
 object BackupManager {
 
-private const val DATABASE_NAME = "makhzooni_database"
+    private const val DATABASE_NAME = "makhzooni_database"
 
-// إصدار قاعدة البيانات الحالي
-private const val DATABASE_VERSION = 9
+    // إصدار قاعدة البيانات الحالي
+    private const val DATABASE_VERSION = 10
 
-// إصدارات النسخ التي يمكن استعادتها
-private val SUPPORTED_VERSIONS = 6..9
+    // الإصدارات القديمة المدعومة للاستعادة والترقية
+    private val SUPPORTED_VERSIONS = 6..10
 
-@Synchronized
-fun createBackup(context: Context): File? {
+    @Synchronized
+    fun createBackup(context: Context): File? {
 
-    var databaseClosed = false
+        var databaseClosed = false
 
-    return try {
+        return try {
 
-        val database = AppDatabase.getDatabase(context)
+            val database = AppDatabase.getDatabase(context)
 
-        database.openHelper.writableDatabase
-            .query("PRAGMA wal_checkpoint(TRUNCATE)")
-            .use { cursor ->
+            database.openHelper.writableDatabase
+                .query("PRAGMA wal_checkpoint(TRUNCATE)")
+                .use { cursor ->
 
-                if (cursor.moveToFirst() && cursor.getInt(0) != 0) {
-                    return null
-                }
-            }
-
-        AppDatabase.closeDatabase()
-        databaseClosed = true
-
-        val databaseFile = context.getDatabasePath(DATABASE_NAME)
-
-        if (!databaseFile.exists()) {
-            return null
-        }
-
-        val externalDirectory =
-            context.getExternalFilesDir(null) ?: context.filesDir
-
-        val backupDirectory = File(
-            externalDirectory,
-            "MakhzooniBackups"
-        )
-
-        if (!backupDirectory.exists() && !backupDirectory.mkdirs()) {
-            return null
-        }
-
-        val backupFile = File(
-            backupDirectory,
-            "makhzooni_backup_${System.currentTimeMillis()}.db"
-        )
-
-        copyFile(databaseFile, backupFile)
-
-        if (
-            isValidBackup(backupFile) &&
-            getDatabaseVersion(backupFile) == DATABASE_VERSION
-        ) {
-            backupFile
-        } else {
-            backupFile.delete()
-            null
-        }
-
-    } catch (exception: Exception) {
-
-        null
-
-    } finally {
-
-        if (databaseClosed) {
-            try {
-                AppDatabase.getDatabase(context)
-            } catch (_: Exception) {
-            }
-        }
-    }
-}
-
-@Synchronized
-fun restoreBackup(
-    context: Context,
-    backupFile: File
-): Boolean {
-
-    val databaseFile = context.getDatabasePath(DATABASE_NAME)
-    val directory = databaseFile.parentFile ?: return false
-
-    var temporaryFile: File? = null
-    var oldDatabaseFile: File? = null
-
-    var databaseClosed = false
-    var oldDatabaseMoved = false
-    var newDatabaseInstalled = false
-    var restoredSuccessfully = false
-
-    try {
-
-        if (!isValidBackup(backupFile)) {
-            return false
-        }
-
-        if (!directory.exists() && !directory.mkdirs()) {
-            return false
-        }
-
-        temporaryFile = File(
-            directory,
-            "$DATABASE_NAME.restore"
-        )
-
-        if (temporaryFile.exists() && !temporaryFile.delete()) {
-            return false
-        }
-
-        copyFile(backupFile, temporaryFile)
-
-        if (!isValidBackup(temporaryFile)) {
-            return false
-        }
-
-        // حفظ نسخة من البيانات الحالية قبل الاستعادة
-        val currentBackup = createBackup(context)
-
-        if (currentBackup == null) {
-            return false
-        }
-
-        AppDatabase.closeDatabase()
-        databaseClosed = true
-
-        deleteDatabaseSideFiles(databaseFile)
-
-        if (databaseFile.exists()) {
-
-            oldDatabaseFile = File(
-                directory,
-                "$DATABASE_NAME.old"
-            )
-
-            if (
-                oldDatabaseFile.exists() &&
-                !oldDatabaseFile.delete()
-            ) {
-                return false
-            }
-
-            if (!databaseFile.renameTo(oldDatabaseFile)) {
-                return false
-            }
-
-            oldDatabaseMoved = true
-        }
-
-        if (!temporaryFile.renameTo(databaseFile)) {
-            return false
-        }
-
-        newDatabaseInstalled = true
-
-        if (!isValidBackup(databaseFile)) {
-            return false
-        }
-
-        restoredSuccessfully = true
-
-        oldDatabaseFile?.delete()
-
-        true
-
-    } catch (exception: Exception) {
-
-        false
-
-    } finally {
-
-        temporaryFile?.delete()
-
-        if (!restoredSuccessfully) {
-
-            try {
-
-                if (newDatabaseInstalled && databaseFile.exists()) {
-                    databaseFile.delete()
-                }
-
-                if (
-                    oldDatabaseMoved &&
-                    oldDatabaseFile?.exists() == true
-                ) {
-
-                    if (!oldDatabaseFile.renameTo(databaseFile)) {
-                        oldDatabaseFile.copyTo(
-                            databaseFile,
-                            overwrite = true
-                        )
+                    if (cursor.moveToFirst() && cursor.getInt(0) != 0) {
+                        return null
                     }
                 }
 
-                deleteDatabaseSideFiles(databaseFile)
+            AppDatabase.closeDatabase()
+            databaseClosed = true
 
-            } catch (_: Exception) {
+            val databaseFile = context.getDatabasePath(DATABASE_NAME)
+
+            if (!databaseFile.exists()) {
+                return null
             }
-        }
 
-        if (!restoredSuccessfully && databaseClosed) {
+            val externalDirectory =
+                context.getExternalFilesDir(null) ?: context.filesDir
 
-            try {
-                AppDatabase.getDatabase(context)
-            } catch (_: Exception) {
+            val backupDirectory = File(
+                externalDirectory,
+                "MakhzooniBackups"
+            )
+
+            if (!backupDirectory.exists() && !backupDirectory.mkdirs()) {
+                return null
             }
-        }
 
-        if (restoredSuccessfully) {
+            val backupFile = File(
+                backupDirectory,
+                "makhzooni_backup_${System.currentTimeMillis()}.db"
+            )
 
-            try {
-                AppDatabase.closeDatabase()
-            } catch (_: Exception) {
+            copyFile(databaseFile, backupFile)
+
+            if (
+                isValidBackup(backupFile) &&
+                getDatabaseVersion(backupFile) == DATABASE_VERSION
+            ) {
+                backupFile
+            } else {
+                backupFile.delete()
+                null
             }
-        }
-    }
-}
 
-private fun isValidBackup(file: File): Boolean {
+        } catch (_: Exception) {
 
-    if (!file.exists() || file.length() == 0L) {
-        return false
-    }
-
-    var database: SQLiteDatabase? = null
-
-    return try {
-
-        database = SQLiteDatabase.openDatabase(
-            file.absolutePath,
-            null,
-            SQLiteDatabase.OPEN_READONLY
-        )
-
-        var integrityOk = false
-        var version = -1
-
-        database.rawQuery(
-            "PRAGMA integrity_check",
             null
-        ).use { cursor ->
 
-            if (cursor.moveToFirst()) {
-                integrityOk = cursor.getString(0) == "ok"
+        } finally {
+
+            if (databaseClosed) {
+                try {
+                    AppDatabase.getDatabase(context)
+                } catch (_: Exception) {
+                }
             }
         }
+    }
 
-        database.rawQuery(
-            "PRAGMA user_version",
-            null
-        ).use { cursor ->
+    @Synchronized
+    fun restoreBackup(
+        context: Context,
+        backupFile: File
+    ): Boolean {
 
-            if (cursor.moveToFirst()) {
-                version = cursor.getInt(0)
+        val databaseFile = context.getDatabasePath(DATABASE_NAME)
+        val directory = databaseFile.parentFile ?: return false
+
+        var temporaryFile: File? = null
+        var oldDatabaseFile: File? = null
+
+        var databaseClosed = false
+        var oldDatabaseMoved = false
+        var newDatabaseInstalled = false
+        var restoredSuccessfully = false
+
+        try {
+
+            if (!isValidBackup(backupFile)) {
+                return false
+            }
+
+            if (!directory.exists() && !directory.mkdirs()) {
+                return false
+            }
+
+            temporaryFile = File(
+                directory,
+                "$DATABASE_NAME.restore"
+            )
+
+            if (temporaryFile.exists() && !temporaryFile.delete()) {
+                return false
+            }
+
+            copyFile(backupFile, temporaryFile)
+
+            if (!isValidBackup(temporaryFile)) {
+                return false
+            }
+
+            // إنشاء نسخة احتياطية من البيانات الحالية قبل الاستعادة
+            val currentBackup = createBackup(context)
+
+            if (currentBackup == null) {
+                return false
+            }
+
+            AppDatabase.closeDatabase()
+            databaseClosed = true
+
+            deleteDatabaseSideFiles(databaseFile)
+
+            if (databaseFile.exists()) {
+
+                oldDatabaseFile = File(
+                    directory,
+                    "$DATABASE_NAME.old"
+                )
+
+                if (
+                    oldDatabaseFile.exists() &&
+                    !oldDatabaseFile.delete()
+                ) {
+                    return false
+                }
+
+                if (!databaseFile.renameTo(oldDatabaseFile)) {
+                    return false
+                }
+
+                oldDatabaseMoved = true
+            }
+
+            if (!temporaryFile.renameTo(databaseFile)) {
+                return false
+            }
+
+            newDatabaseInstalled = true
+
+            if (!isValidBackup(databaseFile)) {
+                return false
+            }
+
+            restoredSuccessfully = true
+
+            oldDatabaseFile?.delete()
+
+            true
+
+        } catch (_: Exception) {
+
+            false
+
+        } finally {
+
+            temporaryFile?.delete()
+
+            if (!restoredSuccessfully) {
+
+                try {
+
+                    if (newDatabaseInstalled && databaseFile.exists()) {
+                        databaseFile.delete()
+                    }
+
+                    if (
+                        oldDatabaseMoved &&
+                        oldDatabaseFile?.exists() == true
+                    ) {
+
+                        if (!oldDatabaseFile.renameTo(databaseFile)) {
+                            oldDatabaseFile.copyTo(
+                                databaseFile,
+                                overwrite = true
+                            )
+                        }
+                    }
+
+                    deleteDatabaseSideFiles(databaseFile)
+
+                } catch (_: Exception) {
+                }
+            }
+
+            if (!restoredSuccessfully && databaseClosed) {
+
+                try {
+                    AppDatabase.getDatabase(context)
+                } catch (_: Exception) {
+                }
+            }
+
+            if (restoredSuccessfully) {
+
+                try {
+                    AppDatabase.closeDatabase()
+                } catch (_: Exception) {
+                }
             }
         }
-
-        integrityOk &&
-            version in SUPPORTED_VERSIONS &&
-            hasRequiredTables(database, version)
-
-    } catch (exception: Exception) {
-
-        false
-
-    } finally {
-
-        database?.close()
-    }
-}
-
-private fun hasRequiredTables(
-    database: SQLiteDatabase,
-    version: Int
-): Boolean {
-
-    val requiredTables = mutableListOf(
-        "products",
-        "stock_batches",
-        "inventory_counts",
-        "inventory_count_items"
-    )
-
-    if (version >= 8) {
-        requiredTables.add("stock_movements")
     }
 
-    return try {
+    private fun isValidBackup(file: File): Boolean {
 
-        requiredTables.all { tableName ->
+        if (!file.exists() || file.length() == 0L) {
+            return false
+        }
+
+        var database: SQLiteDatabase? = null
+
+        return try {
+
+            database = SQLiteDatabase.openDatabase(
+                file.absolutePath,
+                null,
+                SQLiteDatabase.OPEN_READONLY
+            )
+
+            var integrityOk = false
+            var version = -1
 
             database.rawQuery(
-                """
-                SELECT name
-                FROM sqlite_master
-                WHERE type = 'table'
-                AND name = ?
-                """.trimIndent(),
-                arrayOf(tableName)
+                "PRAGMA integrity_check",
+                null
             ).use { cursor ->
 
-                cursor.moveToFirst()
+                if (cursor.moveToFirst()) {
+                    integrityOk = cursor.getString(0) == "ok"
+                }
             }
+
+            database.rawQuery(
+                "PRAGMA user_version",
+                null
+            ).use { cursor ->
+
+                if (cursor.moveToFirst()) {
+                    version = cursor.getInt(0)
+                }
+            }
+
+            integrityOk &&
+                version in SUPPORTED_VERSIONS &&
+                hasRequiredTables(database, version)
+
+        } catch (_: Exception) {
+
+            false
+
+        } finally {
+
+            database?.close()
         }
-
-    } catch (exception: Exception) {
-
-        false
     }
-}
 
-private fun getDatabaseVersion(file: File): Int {
+    private fun hasRequiredTables(
+        database: SQLiteDatabase,
+        version: Int
+    ): Boolean {
 
-    var database: SQLiteDatabase? = null
-
-    return try {
-
-        database = SQLiteDatabase.openDatabase(
-            file.absolutePath,
-            null,
-            SQLiteDatabase.OPEN_READONLY
+        val requiredTables = mutableListOf(
+            "products",
+            "stock_batches",
+            "inventory_counts",
+            "inventory_count_items"
         )
 
-        var version = -1
+        if (version >= 8) {
+            requiredTables.add("stock_movements")
+        }
 
-        database.rawQuery(
-            "PRAGMA user_version",
-            null
-        ).use { cursor ->
+        return try {
 
-            if (cursor.moveToFirst()) {
-                version = cursor.getInt(0)
+            requiredTables.all { tableName ->
+
+                database.rawQuery(
+                    """
+                    SELECT name
+                    FROM sqlite_master
+                    WHERE type = 'table'
+                    AND name = ?
+                    """.trimIndent(),
+                    arrayOf(tableName)
+                ).use { cursor ->
+
+                    cursor.moveToFirst()
+                }
+            }
+
+        } catch (_: Exception) {
+
+            false
+        }
+    }
+
+    private fun getDatabaseVersion(file: File): Int {
+
+        var database: SQLiteDatabase? = null
+
+        return try {
+
+            database = SQLiteDatabase.openDatabase(
+                file.absolutePath,
+                null,
+                SQLiteDatabase.OPEN_READONLY
+            )
+
+            var version = -1
+
+            database.rawQuery(
+                "PRAGMA user_version",
+                null
+            ).use { cursor ->
+
+                if (cursor.moveToFirst()) {
+                    version = cursor.getInt(0)
+                }
+            }
+
+            version
+
+        } catch (_: Exception) {
+
+            -1
+
+        } finally {
+
+            database?.close()
+        }
+    }
+
+    private fun copyFile(
+        source: File,
+        destination: File
+    ) {
+
+        FileInputStream(source).use { input ->
+
+            FileOutputStream(destination).use { output ->
+
+                input.copyTo(output)
+
+                output.fd.sync()
             }
         }
-
-        version
-
-    } catch (exception: Exception) {
-
-        -1
-
-    } finally {
-
-        database?.close()
     }
-}
 
-private fun copyFile(
-    source: File,
-    destination: File
-) {
+    private fun deleteDatabaseSideFiles(
+        databaseFile: File
+    ) {
 
-    FileInputStream(source).use { input ->
-
-        FileOutputStream(destination).use { output ->
-
-            input.copyTo(output)
-
-            output.fd.sync()
-        }
+        File(databaseFile.absolutePath + "-wal").delete()
+        File(databaseFile.absolutePath + "-shm").delete()
+        File(databaseFile.absolutePath + "-journal").delete()
     }
-}
-
-private fun deleteDatabaseSideFiles(
-    databaseFile: File
-) {
-
-    File(databaseFile.absolutePath + "-wal").delete()
-    File(databaseFile.absolutePath + "-shm").delete()
-    File(databaseFile.absolutePath + "-journal").delete()
-}
-
 }
