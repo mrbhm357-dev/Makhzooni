@@ -15,7 +15,7 @@ val purchaseId: Int? = null,
 
 val quantity: Double,
 
-val purchasePrice: Double = 0.0,
+val purchasePrice: Double,
 
 // تاريخ الإنتاج
 val manufacturingDate: Long? = null,
