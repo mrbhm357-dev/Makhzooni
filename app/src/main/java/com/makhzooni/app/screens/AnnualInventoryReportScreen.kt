@@ -3,8 +3,6 @@ package com.makhzooni.app.screens
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -18,13 +16,11 @@ import com.makhzooni.app.data.InventoryCount
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AnnualInventoryReportScreen(
     onBack: () -> Unit = {},
     onOpenReport: (Int) -> Unit = {}
 ) {
-
     val context = LocalContext.current
 
     val database = remember {
@@ -39,9 +35,8 @@ fun AnnualInventoryReportScreen(
 
     val scope = rememberCoroutineScope()
 
-    val currentYear = remember {
-        Calendar.getInstance().get(Calendar.YEAR)
-    }
+    val currentYear = Calendar.getInstance()
+        .get(Calendar.YEAR)
 
     var showCreateDialog by remember {
         mutableStateOf(false)
@@ -72,15 +67,11 @@ fun AnnualInventoryReportScreen(
             .fillMaxSize()
             .padding(16.dp)
     ) {
-
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-
-            TextButton(
-                onClick = onBack
-            ) {
+            TextButton(onClick = onBack) {
                 Text("رجوع")
             }
 
@@ -105,15 +96,7 @@ fun AnnualInventoryReportScreen(
             },
             modifier = Modifier.fillMaxWidth()
         ) {
-
-            Icon(
-                imageVector = Icons.Default.Add,
-                contentDescription = null
-            )
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            Text("إنشاء جرد سنوي جديد")
+            Text("+ إنشاء جرد سنوي جديد")
         }
 
         Spacer(modifier = Modifier.height(20.dp))
@@ -127,63 +110,39 @@ fun AnnualInventoryReportScreen(
         Spacer(modifier = Modifier.height(12.dp))
 
         if (inventories.isEmpty()) {
-
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
                 contentAlignment = Alignment.Center
             ) {
-
-                Text(
-                    text = "لا توجد سجلات جرد حتى الآن",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Text("لا توجد سجلات جرد حتى الآن")
             }
-
         } else {
-
             LazyColumn(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-
                 items(
                     items = inventories,
                     key = { it.id }
                 ) { inventory ->
-
                     Card(
                         modifier = Modifier.fillMaxWidth()
                     ) {
-
                         Column(
                             modifier = Modifier.padding(16.dp)
                         ) {
-
                             Text(
                                 text = inventory.name,
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold
                             )
 
-                            Spacer(
-                                modifier = Modifier.height(6.dp)
-                            )
-
-                            Text(
-                                text = "السنة: ${inventory.year}"
-                            )
+                            Text("السنة: ${inventory.year}")
 
                             if (inventory.notes.isNotBlank()) {
-
-                                Spacer(
-                                    modifier = Modifier.height(4.dp)
-                                )
-
-                                Text(
-                                    text = "ملاحظات: ${inventory.notes}"
-                                )
+                                Text("ملاحظات: ${inventory.notes}")
                             }
 
                             Spacer(
@@ -196,7 +155,6 @@ fun AnnualInventoryReportScreen(
                                 },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-
                                 Text("فتح تقرير الجرد")
                             }
                         }
@@ -207,22 +165,17 @@ fun AnnualInventoryReportScreen(
     }
 
     if (showCreateDialog) {
-
         AlertDialog(
             onDismissRequest = {
                 if (!saving) {
                     showCreateDialog = false
                 }
             },
-
             title = {
                 Text("إنشاء سجل جرد سنوي")
             },
-
             text = {
-
                 Column {
-
                     OutlinedTextField(
                         value = inventoryName,
                         onValueChange = {
@@ -235,16 +188,14 @@ fun AnnualInventoryReportScreen(
                         singleLine = true
                     )
 
-                    Spacer(
-                        modifier = Modifier.height(10.dp)
-                    )
+                    Spacer(modifier = Modifier.height(10.dp))
 
                     OutlinedTextField(
                         value = inventoryYear,
                         onValueChange = {
-                            inventoryYear = it.filter { char ->
-                                char.isDigit()
-                            }.take(4)
+                            inventoryYear = it
+                                .filter(Char::isDigit)
+                                .take(4)
                         },
                         label = {
                             Text("سنة الجرد")
@@ -253,9 +204,7 @@ fun AnnualInventoryReportScreen(
                         singleLine = true
                     )
 
-                    Spacer(
-                        modifier = Modifier.height(10.dp)
-                    )
+                    Spacer(modifier = Modifier.height(10.dp))
 
                     OutlinedTextField(
                         value = inventoryNotes,
@@ -269,10 +218,7 @@ fun AnnualInventoryReportScreen(
                     )
 
                     if (errorMessage.isNotBlank()) {
-
-                        Spacer(
-                            modifier = Modifier.height(8.dp)
-                        )
+                        Spacer(modifier = Modifier.height(8.dp))
 
                         Text(
                             text = errorMessage,
@@ -281,23 +227,18 @@ fun AnnualInventoryReportScreen(
                     }
                 }
             },
-
             confirmButton = {
-
                 TextButton(
                     enabled = !saving,
                     onClick = {
-
                         val year = inventoryYear.toIntOrNull()
 
                         if (inventoryName.isBlank()) {
-
                             errorMessage = "يرجى إدخال اسم الجرد"
                             return@TextButton
                         }
 
                         if (year == null || year < 2000 || year > 3000) {
-
                             errorMessage = "يرجى إدخال سنة صحيحة"
                             return@TextButton
                         }
@@ -306,9 +247,7 @@ fun AnnualInventoryReportScreen(
                         errorMessage = ""
 
                         scope.launch {
-
                             try {
-
                                 val newInventory = InventoryCount(
                                     name = inventoryName.trim(),
                                     year = year,
@@ -319,37 +258,27 @@ fun AnnualInventoryReportScreen(
                                     .insertInventoryCount(newInventory)
 
                                 showCreateDialog = false
-
                                 onOpenReport(newId.toInt())
 
                             } catch (e: Exception) {
-
                                 errorMessage =
                                     "تعذر إنشاء سجل الجرد: ${e.message}"
-
                             } finally {
-
                                 saving = false
                             }
                         }
                     }
                 ) {
-
-                    Text(
-                        if (saving) "جارٍ الحفظ..." else "إنشاء"
-                    )
+                    Text(if (saving) "جارٍ الحفظ..." else "إنشاء")
                 }
             },
-
             dismissButton = {
-
                 TextButton(
                     enabled = !saving,
                     onClick = {
                         showCreateDialog = false
                     }
                 ) {
-
                     Text("إلغاء")
                 }
             }
