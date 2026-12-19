@@ -55,8 +55,8 @@ fun HomeScreen(
             onNavigate("expiry")
         }
 
-        HomeButton("تقارير الجرد") {
-            onNavigate("reports")
+        HomeButton("تقارير الجرد السنوي") {
+            onNavigate("annual_inventory_report")
         }
 
         HomeButton("النسخ الاحتياطي والاستعادة") {
