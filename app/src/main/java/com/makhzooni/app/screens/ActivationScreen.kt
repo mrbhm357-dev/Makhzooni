@@ -1,11 +1,9 @@
 package com.makhzooni.app.screens
 
-import android.content.Context
-import android.content.ClipboardManager
-import android.content.ClipData
-import android.provider.Settings
-import android.widget.Toast
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -14,143 +12,503 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
+import androidx.room.withTransaction
+
+import com.makhzooni.app.data.AppDatabase
+import com.makhzooni.app.data.InventoryCount
+import com.makhzooni.app.data.InventoryCountItem
+
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ActivationScreen(
-    onActivate: (String) -> Unit,
-    isLoading: Boolean = false,
-    errorMessage: String? = null
+fun InventoryScreen(
+    onOpenInventory: (Int) -> Unit
 ) {
+
     val context = LocalContext.current
 
-    val deviceId = remember {
-        Settings.Secure.getString(
-            context.contentResolver,
-            Settings.Secure.ANDROID_ID
-        ) ?: ""
+    val database = remember {
+        AppDatabase.getDatabase(context)
     }
 
-    var licenseCode by remember {
+    val inventoryDao = database.inventoryCountDao()
+    val productDao = database.productDao()
+
+    val inventories by inventoryDao
+        .getAllInventoryCounts()
+        .collectAsState(initial = emptyList())
+
+    val scope = rememberCoroutineScope()
+
+    val currentYear = remember {
+        Calendar.getInstance().get(Calendar.YEAR)
+    }
+
+    var showDialog by remember {
+        mutableStateOf(false)
+    }
+
+    var inventoryName by remember {
         mutableStateOf("")
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+    var yearText by remember {
+        mutableStateOf(currentYear.toString())
+    }
+
+    var notes by remember {
+        mutableStateOf("")
+    }
+
+    var searchQuery by remember {
+        mutableStateOf("")
+    }
+
+    var message by remember {
+        mutableStateOf("")
+    }
+
+    var saving by remember {
+        mutableStateOf(false)
+    }
+
+    val filteredInventories = remember(
+        inventories,
+        searchQuery
     ) {
-        Text(
-            text = "مخزوني",
-            style = MaterialTheme.typography.headlineLarge,
-            fontWeight = FontWeight.Bold
-        )
 
-        Spacer(modifier = Modifier.height(12.dp))
+        inventories
+            .filter { inventory ->
 
-        Text(
-            text = "تفعيل التطبيق",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold
-        )
+                searchQuery.isBlank() ||
+                    inventory.name.contains(
+                        searchQuery.trim(),
+                        ignoreCase = true
+                    ) ||
+                    inventory.year.toString().contains(
+                        searchQuery.trim()
+                    )
+            }
+            .sortedWith(
+                compareByDescending<InventoryCount> {
+                    it.year
+                }.thenByDescending {
+                    it.createdAt
+                }
+            )
+    }
 
-        Spacer(modifier = Modifier.height(20.dp))
-
-        Text(
-            text = "معرّف هذا الجهاز",
-            fontWeight = FontWeight.Bold
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        OutlinedTextField(
-            value = deviceId,
-            onValueChange = {},
-            modifier = Modifier.fillMaxWidth(),
-            readOnly = true,
-            singleLine = true
-        )
-
-        OutlinedButton(
-            onClick = {
-                val clipboard = context.getSystemService(
-                    Context.CLIPBOARD_SERVICE
-                ) as ClipboardManager
-
-                clipboard.setPrimaryClip(
-                    ClipData.newPlainText("Device ID", deviceId)
-                )
-
-                Toast.makeText(
-                    context,
-                    "تم نسخ معرّف الجهاز",
-                    Toast.LENGTH_SHORT
-                ).show()
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("نسخ معرّف الجهاز")
-        }
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        Text(
-            text = "أرسل معرّف الجهاز إلى مسؤول التطبيق للحصول على ترخيص مرتبط به.",
-            textAlign = TextAlign.Center
-        )
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        OutlinedTextField(
-            value = licenseCode,
-            onValueChange = {
-                licenseCode = it
-            },
-            modifier = Modifier.fillMaxWidth(),
-            label = {
-                Text("بيانات الترخيص")
-            },
-            minLines = 2,
-            maxLines = 5,
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Ascii
-            ),
-            enabled = !isLoading
-        )
-
-        if (errorMessage != null) {
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Text(
-                text = errorMessage,
-                color = MaterialTheme.colorScheme.error,
-                textAlign = TextAlign.Center
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text("الجرد السنوي")
+                }
             )
         }
+    ) { padding ->
 
-        Spacer(modifier = Modifier.height(20.dp))
-
-        Button(
-            onClick = {
-                onActivate(licenseCode.trim())
-            },
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp),
-            enabled = licenseCode.isNotBlank() && !isLoading
+                .fillMaxSize()
+                .padding(padding)
+                .padding(16.dp)
         ) {
-            if (isLoading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(22.dp),
-                    strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.onPrimary
-                )
-            } else {
-                Text("تفعيل التطبيق")
+
+            Text(
+                text = "إدارة عمليات الجرد السنوي",
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold
+            )
+
+            Spacer(Modifier.height(8.dp))
+
+            Text(
+                text = "إنشاء عمليات جرد مستقلة ومقارنة الكميات الفعلية بالكميات المسجلة."
+            )
+
+            Spacer(Modifier.height(16.dp))
+
+            Button(
+                onClick = {
+
+                    inventoryName = "جرد سنة $currentYear"
+                    yearText = currentYear.toString()
+                    notes = ""
+                    message = ""
+
+                    showDialog = true
+                },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !saving
+            ) {
+                Text("إنشاء جرد سنوي جديد")
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            Card(
+                modifier = Modifier.fillMaxWidth()
+            ) {
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+
+                    Text("إجمالي عمليات الجرد")
+
+                    Text(
+                        text = inventories.size.toString(),
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = {
+                    searchQuery = it
+                },
+                modifier = Modifier.fillMaxWidth(),
+                label = {
+                    Text("البحث في سجلات الجرد")
+                },
+                placeholder = {
+                    Text("الاسم أو السنة")
+                },
+                singleLine = true
+            )
+
+            Spacer(Modifier.height(16.dp))
+
+            Text(
+                text = "سجلات الجرد السابقة",
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMedium
+            )
+
+            Spacer(Modifier.height(10.dp))
+
+            when {
+
+                inventories.isEmpty() -> {
+
+                    EmptyInventoryMessage(
+                        text = "لا توجد عمليات جرد حتى الآن"
+                    )
+                }
+
+                filteredInventories.isEmpty() -> {
+
+                    EmptyInventoryMessage(
+                        text = "لا توجد نتائج مطابقة للبحث"
+                    )
+                }
+
+                else -> {
+
+                    LazyColumn(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+
+                        items(
+                            items = filteredInventories,
+                            key = { it.id }
+                        ) { inventory ->
+
+                            InventoryCard(
+                                inventory = inventory,
+                                onClick = {
+                                    onOpenInventory(inventory.id)
+                                }
+                            )
+                        }
+                    }
+                }
             }
         }
+    }
+
+    if (showDialog) {
+
+        AlertDialog(
+
+            onDismissRequest = {
+                if (!saving) {
+                    showDialog = false
+                }
+            },
+
+            title = {
+                Text("إنشاء جرد سنوي")
+            },
+
+            text = {
+
+                Column {
+
+                    OutlinedTextField(
+                        value = inventoryName,
+                        onValueChange = {
+                            inventoryName = it
+                        },
+                        label = {
+                            Text("اسم الجرد")
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        enabled = !saving
+                    )
+
+                    Spacer(Modifier.height(10.dp))
+
+                    OutlinedTextField(
+                        value = yearText,
+                        onValueChange = {
+                            yearText = it.filter { c ->
+                                c.isDigit()
+                            }.take(4)
+                        },
+                        label = {
+                            Text("سنة الجرد")
+                        },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        enabled = !saving
+                    )
+
+                    Spacer(Modifier.height(10.dp))
+
+                    OutlinedTextField(
+                        value = notes,
+                        onValueChange = {
+                            notes = it
+                        },
+                        label = {
+                            Text("ملاحظات")
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !saving
+                    )
+
+                    if (message.isNotBlank()) {
+
+                        Spacer(Modifier.height(10.dp))
+
+                        Text(
+                            text = message,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+
+                    if (saving) {
+
+                        Spacer(Modifier.height(12.dp))
+
+                        LinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Text("جارٍ إنشاء الجرد...")
+                    }
+                }
+            },
+
+            confirmButton = {
+
+                TextButton(
+                    enabled = !saving,
+                    onClick = {
+
+                        val name = inventoryName.trim()
+                        val year = yearText.toIntOrNull()
+
+                        when {
+
+                            name.isBlank() -> {
+
+                                message = "يرجى كتابة اسم الجرد"
+                            }
+
+                            year == null ||
+                                year < 2000 ||
+                                year > 2200 -> {
+
+                                message = "سنة الجرد غير صحيحة"
+                            }
+
+                            inventories.any {
+                                it.year == year
+                            } -> {
+
+                                message = "يوجد سجل جرد لهذه السنة بالفعل"
+                            }
+
+                            else -> {
+
+                                saving = true
+                                message = ""
+
+                                scope.launch {
+
+                                    try {
+
+                                        database.withTransaction {
+
+                                            val products = productDao
+                                                .getAllProducts()
+                                                .first()
+
+                                            val inventoryId =
+                                                inventoryDao.insertInventoryCount(
+                                                    InventoryCount(
+                                                        name = name,
+                                                        year = year,
+                                                        notes = notes.trim()
+                                                    )
+                                                ).toInt()
+
+                                            val items = products.map { product ->
+
+                                                InventoryCountItem(
+                                                    inventoryCountId = inventoryId,
+                                                    productId = product.id,
+                                                    productName = product.name,
+                                                    systemQuantity = product.quantity,
+                                                    actualQuantity = product.quantity,
+                                                    isCounted = false,
+                                                    notes = ""
+                                                )
+                                            }
+
+                                            if (items.isNotEmpty()) {
+
+                                                inventoryDao.insertItems(items)
+                                            }
+                                        }
+
+                                        showDialog = false
+
+                                    } catch (e: Exception) {
+
+                                        message =
+                                            "تعذر إنشاء الجرد: ${e.message}"
+
+                                    } finally {
+
+                                        saving = false
+                                    }
+                                }
+                            }
+                        }
+                    }
+                ) {
+                    Text("إنشاء")
+                }
+            },
+
+            dismissButton = {
+
+                TextButton(
+                    enabled = !saving,
+                    onClick = {
+                        showDialog = false
+                    }
+                ) {
+                    Text("إلغاء")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun InventoryCard(
+    inventory: InventoryCount,
+    onClick: () -> Unit
+) {
+
+    val date = remember(inventory.createdAt) {
+
+        SimpleDateFormat(
+            "yyyy/MM/dd",
+            Locale.getDefault()
+        ).format(
+            Date(inventory.createdAt)
+        )
+    }
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable {
+                onClick()
+            }
+    ) {
+
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+
+            Text(
+                text = inventory.name,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+
+            Text("سنة الجرد: ${inventory.year}")
+
+            Text("تاريخ الإنشاء: $date")
+
+            if (inventory.notes.isNotBlank()) {
+
+                Text("ملاحظات: ${inventory.notes}")
+            }
+
+            Text(
+                text = "فتح تفاصيل الجرد ←",
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmptyInventoryMessage(
+    text: String
+) {
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(30.dp),
+        contentAlignment = Alignment.Center
+    ) {
+
+        Text(
+            text = text,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
