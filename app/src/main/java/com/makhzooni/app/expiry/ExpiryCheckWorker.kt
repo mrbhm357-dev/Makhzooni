@@ -3,8 +3,6 @@ package com.makhzooni.app.expiry
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
-import androidx.work.Worker
-import androidx.work.WorkerParameters
 import com.makhzooni.app.data.AppDatabase
 import kotlinx.coroutines.flow.first
 
@@ -17,16 +15,18 @@ class ExpiryCheckWorker(
 
         return try {
 
-            val database = AppDatabase.getDatabase(applicationContext)
+            val database =
+                AppDatabase.getDatabase(applicationContext)
 
             val batches = database.stockBatchDao()
                 .getAllBatches()
                 .first()
 
-            val preferences = applicationContext.getSharedPreferences(
-                "makhzooni_expiry_notifications",
-                Context.MODE_PRIVATE
-            )
+            val preferences =
+                applicationContext.getSharedPreferences(
+                    "makhzooni_expiry_notifications",
+                    Context.MODE_PRIVATE
+                )
 
             for (batch in batches) {
 
@@ -38,36 +38,36 @@ class ExpiryCheckWorker(
                     .getProductById(batch.productId)
                     ?: continue
 
-                val expired = ExpiryManager.isExpired(expiryDate)
+                val expired =
+                    ExpiryManager.isExpired(expiryDate)
 
-                val nearExpiry = ExpiryManager.needsWarning(expiryDate)
+                val nearExpiry =
+                    ExpiryManager.needsWarning(expiryDate)
 
                 if (!expired && !nearExpiry) continue
 
-                val notificationType = if (expired) {
-                    "expired"
-                } else {
-                    "near"
-                }
+                val notificationType =
+                    if (expired) "expired" else "near"
 
                 val notificationKey =
                     "batch_${batch.id}_${expiryDate}_$notificationType"
 
-                // منع تكرار الإشعار للدفعة نفسها
+                // منع تكرار الإشعار للدفعة نفسها.
                 if (preferences.getBoolean(notificationKey, false)) {
                     continue
                 }
 
-                val sent = ExpiryNotificationHelper.showExpiryNotification(
-                    context = applicationContext,
-                    batchId = batch.id,
-                    productName = product.name,
-                    quantity = batch.quantity,
-                    expiryDate = expiryDate,
-                    isExpired = expired
-                )
+                val sent =
+                    ExpiryNotificationHelper.showExpiryNotification(
+                        context = applicationContext,
+                        batchId = batch.id,
+                        productName = product.name,
+                        quantity = batch.quantity,
+                        expiryDate = expiryDate,
+                        isExpired = expired
+                    )
 
-                // لا نسجل الإشعار إلا إذا تم إرساله بنجاح
+                // تسجيل الإشعار بعد نجاح إرساله فقط.
                 if (sent) {
                     preferences.edit()
                         .putBoolean(notificationKey, true)
