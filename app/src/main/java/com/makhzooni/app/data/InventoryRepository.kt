@@ -1,12 +1,14 @@
 package com.makhzooni.app.data
 
+import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 
 /**
  * مستودع إدارة بيانات المخزون.
  *
- * يجمع عمليات المنتجات والدفعات والجرد
- * في مكان واحد لتسهيل تطوير التطبيق مستقبلاً.
+ * يدير المنتجات والدفعات والجرد وحركات المخزون.
+ * جميع تغييرات الدفعات وكميات المنتجات تتم داخل
+ * معاملات قاعدة البيانات لضمان اتساق البيانات.
  */
 class InventoryRepository(
     private val database: AppDatabase
@@ -66,26 +68,184 @@ class InventoryRepository(
             .getBatchById(batchId)
     }
 
+    /**
+     * إضافة دفعة جديدة وتحديث رصيد المنتج
+     * وتسجيل حركة دخول للمخزون.
+     */
     suspend fun addBatch(
         batch: StockBatch
     ): Long {
-        require(batch.quantity > 0) {
+
+        validateBatch(batch)
+
+        return database.withTransaction {
+
+            val product = database.productDao()
+                .getProductById(batch.productId)
+                ?: throw IllegalArgumentException(
+                    "المنتج غير موجود"
+                )
+
+            val previousQuantity = product.quantity
+            val newQuantity = previousQuantity + batch.quantity
+
+            val batchId = database.stockBatchDao()
+                .insert(batch)
+
+            val movement = StockMovement(
+                productId = product.id,
+                productName = product.name,
+                movementType = "IN",
+                quantity = batch.quantity,
+                previousQuantity = previousQuantity,
+                newQuantity = newQuantity,
+                notes = "إضافة دفعة مخزون",
+                reference = "BATCH:$batchId"
+            )
+
+            database.stockMovementDao()
+                .updateProductWithMovement(
+                    product.copy(quantity = newQuantity),
+                    movement
+                )
+
+            batchId
+        }
+    }
+
+    /**
+     * تعديل دفعة موجودة.
+     * يتم تعديل رصيد المنتج بحسب الفرق بين الكميتين.
+     */
+    suspend fun updateBatch(
+        batch: StockBatch
+    ) {
+
+        validateBatch(batch)
+
+        database.withTransaction {
+
+            val oldBatch = database.stockBatchDao()
+                .getBatchById(batch.id)
+                ?: throw IllegalArgumentException(
+                    "الدفعة غير موجودة"
+                )
+
+            require(oldBatch.productId == batch.productId) {
+                "لا يمكن نقل الدفعة إلى منتج آخر"
+            }
+
+            val product = database.productDao()
+                .getProductById(batch.productId)
+                ?: throw IllegalArgumentException(
+                    "المنتج غير موجود"
+                )
+
+            val difference = batch.quantity - oldBatch.quantity
+
+            val newQuantity = product.quantity + difference
+
+            require(newQuantity >= 0.0) {
+                "لا يمكن أن تصبح كمية المنتج سالبة"
+            }
+
+            database.stockBatchDao().update(batch)
+
+            if (difference != 0.0) {
+
+                val movement = StockMovement(
+                    productId = product.id,
+                    productName = product.name,
+                    movementType = if (difference > 0) "IN" else "OUT",
+                    quantity = kotlin.math.abs(difference),
+                    previousQuantity = product.quantity,
+                    newQuantity = newQuantity,
+                    notes = "تعديل كمية دفعة مخزون",
+                    reference = "BATCH:${batch.id}"
+                )
+
+                database.stockMovementDao()
+                    .updateProductWithMovement(
+                        product.copy(quantity = newQuantity),
+                        movement
+                    )
+            }
+        }
+    }
+
+    /**
+     * حذف دفعة وتخفيض كمية المنتج
+     * وتسجيل حركة خروج للمخزون.
+     */
+    suspend fun deleteBatch(
+        batch: StockBatch
+    ) {
+
+        database.withTransaction {
+
+            val oldBatch = database.stockBatchDao()
+                .getBatchById(batch.id)
+                ?: return@withTransaction
+
+            val product = database.productDao()
+                .getProductById(oldBatch.productId)
+                ?: throw IllegalArgumentException(
+                    "المنتج المرتبط بالدفعة غير موجود"
+                )
+
+            val newQuantity = product.quantity - oldBatch.quantity
+
+            require(newQuantity >= -0.000001) {
+                "كمية الدفعة أكبر من رصيد المنتج المسجل"
+            }
+
+            val safeQuantity = newQuantity.coerceAtLeast(0.0)
+
+            database.stockBatchDao().delete(oldBatch)
+
+            val movement = StockMovement(
+                productId = product.id,
+                productName = product.name,
+                movementType = "OUT",
+                quantity = oldBatch.quantity,
+                previousQuantity = product.quantity,
+                newQuantity = safeQuantity,
+                notes = "حذف دفعة من المخزون",
+                reference = "BATCH:${oldBatch.id}"
+            )
+
+            database.stockMovementDao()
+                .updateProductWithMovement(
+                    product.copy(quantity = safeQuantity),
+                    movement
+                )
+        }
+    }
+
+    private fun validateBatch(batch: StockBatch) {
+
+        require(batch.productId > 0) {
+            "المنتج المحدد غير صحيح"
+        }
+
+        require(batch.quantity > 0.0) {
             "يجب أن تكون كمية الدفعة أكبر من صفر"
         }
 
-        require(batch.purchasePrice >= 0) {
+        require(batch.purchasePrice >= 0.0) {
             "قيمة الدفعة غير صحيحة"
         }
 
-        return database.stockBatchDao().insert(batch)
-    }
-
-    suspend fun updateBatch(batch: StockBatch) {
-        database.stockBatchDao().update(batch)
-    }
-
-    suspend fun deleteBatch(batch: StockBatch) {
-        database.stockBatchDao().delete(batch)
+        if (
+            batch.manufacturingDate != null &&
+            batch.expiryDate != null
+        ) {
+            require(
+                batch.manufacturingDate <= batch.expiryDate
+            ) {
+                "تاريخ الإنتاج لا يمكن أن يكون بعد تاريخ الصلاحية"
+            }
+        }
     }
 
     // ==============================
