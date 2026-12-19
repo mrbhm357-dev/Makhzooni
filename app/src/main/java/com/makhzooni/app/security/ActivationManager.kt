@@ -3,116 +3,156 @@ package com.makhzooni.app.security
 import android.content.Context
 import android.provider.Settings
 import android.util.Base64
-import javax.crypto.Mac
-import javax.crypto.spec.SecretKeySpec
-import java.security.MessageDigest
+import java.security.KeyFactory
+import java.security.Signature
+import java.security.spec.X509EncodedKeySpec
 
 object ActivationManager {
 
-    private const val PREFS_NAME = "makhzooni_activation"
-    private const val LICENSE_KEY = "saved_license"
-    private const val APP_ID = "com.makhzooni.app"
+private const val PREFS_NAME = "makhzooni_activation"
+private const val LICENSE_KEY = "saved_license"
 
-    // يجب تغيير هذا المفتاح قبل توزيع التطبيق.
-    // وجوده داخل التطبيق يعني أن الحماية المحلية ليست مطلقة.
-    private const val ACTIVATION_SECRET =
-        "CHANGE_THIS_SECRET_BEFORE_RELEASE_2026"
+private const val APP_ID = "com.makhzooni.app"
+private const val LICENSE_PREFIX = "MAKHZOONI1"
 
-    fun getDeviceId(context: Context): String {
-        return Settings.Secure.getString(
-            context.contentResolver,
-            Settings.Secure.ANDROID_ID
-        ) ?: ""
+// المفتاح العام فقط.
+// المفتاح الخاص لإصدار التراخيص لا يوضع داخل التطبيق.
+private const val PUBLIC_KEY = """
+    MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAv2sss5jlGUOFaBMpvzcU
+    96rk6jrr10Ep65NoXz/sMEJukZd++FegeA6JmiG4Iz7JknpF6FsRdvIoXt71TmN0
+    cGsVkHHkzk4i7wyH4UpZaB2Q83M4lDnL0hOZovX+FXOpvXMLf2yFMAkr16uUzsGF
+    N1UPnMdvF2/EMk2eF/XTiR5wKJN7QXAVW5DdqeSlf9P7pMwYIFCG9KpFAsLNVY78
+    wr4+DkrzDjdCT02g2B8KLsUthdwmf6z+02QvOCmtYP2UH8Og83aG2RI6umuxrMw+
+    /ErOxca9yZ+pt7xQNhx0BW2iKAyaz8vPrfQy+TjDjVEgigAl71709lACnW/WRzDx
+    wQIDAQAB
+"""
+
+/**
+ * الحصول على معرّف الجهاز.
+ */
+fun getDeviceId(context: Context): String {
+    return Settings.Secure.getString(
+        context.contentResolver,
+        Settings.Secure.ANDROID_ID
+    ) ?: ""
+}
+
+/**
+ * تفعيل التطبيق باستخدام ترخيص موقع رقمياً.
+ *
+ * صيغة الترخيص:
+ * Base64URL(payload).Base64URL(signature)
+ */
+fun activate(
+    context: Context,
+    licenseCode: String
+): Boolean {
+
+    val normalizedCode = licenseCode.trim()
+
+    if (!verifyLicense(context, normalizedCode)) {
+        return false
     }
 
-    /**
-     * التحقق من رمز التفعيل المرتبط بالجهاز.
-     */
-    fun activate(
-        context: Context,
-        licenseCode: String
-    ): Boolean {
+    return context.getSharedPreferences(
+        PREFS_NAME,
+        Context.MODE_PRIVATE
+    ).edit()
+        .putString(LICENSE_KEY, normalizedCode)
+        .commit()
+}
 
-        if (!verifyLicense(context, licenseCode)) {
-            return false
-        }
+/**
+ * التحقق من حالة التفعيل عند تشغيل التطبيق.
+ */
+fun isActivated(context: Context): Boolean {
 
-        return context.getSharedPreferences(
-            PREFS_NAME,
-            Context.MODE_PRIVATE
-        ).edit()
-            .putString(LICENSE_KEY, licenseCode.trim())
-            .commit()
-    }
+    val savedCode = context.getSharedPreferences(
+        PREFS_NAME,
+        Context.MODE_PRIVATE
+    ).getString(LICENSE_KEY, null) ?: return false
 
-    /**
-     * التحقق من حالة التفعيل عند تشغيل التطبيق.
-     */
-    fun isActivated(context: Context): Boolean {
+    return verifyLicense(context, savedCode)
+}
 
-        val savedCode = context.getSharedPreferences(
-            PREFS_NAME,
-            Context.MODE_PRIVATE
-        ).getString(LICENSE_KEY, null) ?: return false
+/**
+ * التحقق من صحة الترخيص والتوقيع وربطه بالجهاز.
+ */
+private fun verifyLicense(
+    context: Context,
+    licenseCode: String
+): Boolean {
 
-        return verifyLicense(context, savedCode)
-    }
+    return try {
 
-    /**
-     * التحقق من الرمز.
-     */
-    private fun verifyLicense(
-        context: Context,
-        licenseCode: String
-    ): Boolean {
+        val deviceId = getDeviceId(context)
 
-        return try {
+        if (deviceId.isBlank()) return false
+        if (licenseCode.isBlank()) return false
 
-            val deviceId = getDeviceId(context)
+        val parts = licenseCode.split(".")
 
-            if (deviceId.isBlank()) return false
-            if (licenseCode.isBlank()) return false
+        if (parts.size != 2) return false
 
-            val signedData = "$APP_ID|$deviceId"
+        val payloadBytes = Base64.decode(
+            parts[0],
+            Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
+        )
 
-            val mac = Mac.getInstance("HmacSHA256")
+        val signatureBytes = Base64.decode(
+            parts[1],
+            Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
+        )
 
-            val secretKey = SecretKeySpec(
-                ACTIVATION_SECRET.toByteArray(Charsets.UTF_8),
-                "HmacSHA256"
+        val payload = String(
+            payloadBytes,
+            Charsets.UTF_8
+        )
+
+        val fields = payload.split("|")
+
+        if (fields.size != 4) return false
+
+        if (fields[0] != LICENSE_PREFIX) return false
+        if (fields[1] != APP_ID) return false
+        if (fields[2] != deviceId) return false
+        if (fields[3].isBlank()) return false
+
+        val publicKeyBytes = Base64.decode(
+            PUBLIC_KEY.filterNot { it.isWhitespace() },
+            Base64.DEFAULT
+        )
+
+        val publicKey = KeyFactory
+            .getInstance("RSA")
+            .generatePublic(
+                X509EncodedKeySpec(publicKeyBytes)
             )
 
-            mac.init(secretKey)
+        val verifier = Signature.getInstance("SHA256withRSA")
 
-            val expectedBytes = mac.doFinal(
-                signedData.toByteArray(Charsets.UTF_8)
-            )
+        verifier.initVerify(publicKey)
+        verifier.update(payloadBytes)
 
-            val expectedCode = Base64.encodeToString(
-                expectedBytes,
-                Base64.NO_WRAP or Base64.NO_PADDING or Base64.URL_SAFE
-            )
+        verifier.verify(signatureBytes)
 
-            MessageDigest.isEqual(
-                expectedCode.toByteArray(Charsets.UTF_8),
-                licenseCode.trim().toByteArray(Charsets.UTF_8)
-            )
+    } catch (exception: Exception) {
 
-        } catch (e: Exception) {
-            false
-        }
+        false
     }
+}
 
-    /**
-     * إلغاء التفعيل من الجهاز الحالي.
-     */
-    fun deactivate(context: Context): Boolean {
+/**
+ * إلغاء التفعيل من الجهاز الحالي.
+ */
+fun deactivate(context: Context): Boolean {
 
-        return context.getSharedPreferences(
-            PREFS_NAME,
-            Context.MODE_PRIVATE
-        ).edit()
-            .remove(LICENSE_KEY)
-            .commit()
-    }
+    return context.getSharedPreferences(
+        PREFS_NAME,
+        Context.MODE_PRIVATE
+    ).edit()
+        .remove(LICENSE_KEY)
+        .commit()
+}
+
 }
