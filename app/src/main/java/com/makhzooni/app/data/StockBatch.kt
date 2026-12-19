@@ -6,18 +6,23 @@ import androidx.room.PrimaryKey
 @Entity(tableName = "stock_batches")
 data class StockBatch(
 
-    @PrimaryKey(autoGenerate = true)
-    val id: Int = 0,
+@PrimaryKey(autoGenerate = true)
+val id: Int = 0,
 
-    val productId: Int,
+val productId: Int,
 
-    val purchaseId: Int? = null,
+val purchaseId: Int? = null,
 
-    val quantity: Double,
+val quantity: Double,
 
-    val purchasePrice: Double,
+val purchasePrice: Double = 0.0,
 
-    val expiryDate: Long? = null,
+// تاريخ الإنتاج
+val manufacturingDate: Long? = null,
 
-    val createdAt: Long = System.currentTimeMillis()
+// تاريخ انتهاء الصلاحية
+val expiryDate: Long? = null,
+
+val createdAt: Long = System.currentTimeMillis()
+
 )
