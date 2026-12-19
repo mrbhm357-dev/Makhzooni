@@ -10,27 +10,17 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 @Database(
 entities = [
 Product::class,
-Customer::class,
-Supplier::class,
-Sale::class,
-SaleItem::class,
-Purchase::class,
-PurchaseItem::class,
 StockBatch::class,
 InventoryCount::class,
 InventoryCountItem::class,
 StockMovement::class
 ],
-version = 9,
+version = 10,
 exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
 
 abstract fun productDao(): ProductDao
-abstract fun customerDao(): CustomerDao
-abstract fun supplierDao(): SupplierDao
-abstract fun saleDao(): SaleDao
-abstract fun purchaseDao(): PurchaseDao
 abstract fun stockBatchDao(): StockBatchDao
 abstract fun inventoryCountDao(): InventoryCountDao
 abstract fun stockMovementDao(): StockMovementDao
@@ -208,13 +198,24 @@ companion object {
         }
     }
 
-    // إضافة تاريخ الإنتاج إلى دفعات المخزون
     private val MIGRATION_8_9 = object : Migration(8, 9) {
         override fun migrate(db: SupportSQLiteDatabase) {
             db.execSQL("""
                 ALTER TABLE stock_batches
                 ADD COLUMN manufacturingDate INTEGER
             """)
+        }
+    }
+
+    // إزالة جداول المبيعات والمشتريات والعملاء والموردين
+    private val MIGRATION_9_10 = object : Migration(9, 10) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("DROP TABLE IF EXISTS sale_items")
+            db.execSQL("DROP TABLE IF EXISTS sales")
+            db.execSQL("DROP TABLE IF EXISTS purchase_items")
+            db.execSQL("DROP TABLE IF EXISTS purchases")
+            db.execSQL("DROP TABLE IF EXISTS customers")
+            db.execSQL("DROP TABLE IF EXISTS suppliers")
         }
     }
 
@@ -241,7 +242,8 @@ companion object {
                     MIGRATION_5_6,
                     MIGRATION_6_7,
                     MIGRATION_7_8,
-                    MIGRATION_8_9
+                    MIGRATION_8_9,
+                    MIGRATION_9_10
                 )
                 .build()
 
