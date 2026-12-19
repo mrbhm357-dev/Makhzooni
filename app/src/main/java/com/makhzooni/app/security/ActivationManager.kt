@@ -3,20 +3,20 @@ package com.makhzooni.app.security
 import android.content.Context
 import android.provider.Settings
 import android.util.Base64
-import org.json.JSONObject
-import java.security.KeyFactory
-import java.security.Signature
-import java.security.spec.X509EncodedKeySpec
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
+import java.security.MessageDigest
 
 object ActivationManager {
 
     private const val PREFS_NAME = "makhzooni_activation"
     private const val LICENSE_KEY = "saved_license"
-
     private const val APP_ID = "com.makhzooni.app"
 
-    // سنضع المفتاح العام بعد تجهيز خادم التراخيص.
-    private const val PUBLIC_KEY = ""
+    // يجب تغيير هذا المفتاح قبل توزيع التطبيق.
+    // وجوده داخل التطبيق يعني أن الحماية المحلية ليست مطلقة.
+    private const val ACTIVATION_SECRET =
+        "CHANGE_THIS_SECRET_BEFORE_RELEASE_2026"
 
     fun getDeviceId(context: Context): String {
         return Settings.Secure.getString(
@@ -25,12 +25,15 @@ object ActivationManager {
         ) ?: ""
     }
 
+    /**
+     * التحقق من رمز التفعيل المرتبط بالجهاز.
+     */
     fun activate(
         context: Context,
-        licenseJson: String
+        licenseCode: String
     ): Boolean {
 
-        if (!verifyLicense(context, licenseJson)) {
+        if (!verifyLicense(context, licenseCode)) {
             return false
         }
 
@@ -38,79 +41,73 @@ object ActivationManager {
             PREFS_NAME,
             Context.MODE_PRIVATE
         ).edit()
-            .putString(LICENSE_KEY, licenseJson)
+            .putString(LICENSE_KEY, licenseCode.trim())
             .commit()
     }
 
+    /**
+     * التحقق من حالة التفعيل عند تشغيل التطبيق.
+     */
     fun isActivated(context: Context): Boolean {
-        val license = context.getSharedPreferences(
+
+        val savedCode = context.getSharedPreferences(
             PREFS_NAME,
             Context.MODE_PRIVATE
         ).getString(LICENSE_KEY, null) ?: return false
 
-        return verifyLicense(context, license)
+        return verifyLicense(context, savedCode)
     }
 
+    /**
+     * التحقق من الرمز.
+     */
     private fun verifyLicense(
         context: Context,
-        licenseJson: String
+        licenseCode: String
     ): Boolean {
 
         return try {
-            if (PUBLIC_KEY.isBlank()) return false
 
-            val json = JSONObject(licenseJson)
+            val deviceId = getDeviceId(context)
 
-            val licenseId = json.getString("licenseId")
-            val appId = json.getString("appId")
-            val deviceId = json.getString("deviceId")
-            val expiresAt = json.getLong("expiresAt")
-            val signatureText = json.getString("signature")
+            if (deviceId.isBlank()) return false
+            if (licenseCode.isBlank()) return false
 
-            if (licenseId.isBlank()) return false
-            if (appId != APP_ID) return false
-            if (deviceId != getDeviceId(context)) return false
+            val signedData = "$APP_ID|$deviceId"
 
-            if (expiresAt != 0L &&
-                System.currentTimeMillis() > expiresAt
-            ) {
-                return false
-            }
+            val mac = Mac.getInstance("HmacSHA256")
 
-            val signedData =
-                "$licenseId|$appId|$deviceId|$expiresAt"
-
-            val keyBytes = Base64.decode(
-                PUBLIC_KEY
-                    .replace("-----BEGIN PUBLIC KEY-----", "")
-                    .replace("-----END PUBLIC KEY-----", "")
-                    .replace("\\s".toRegex(), ""),
-                Base64.DEFAULT
+            val secretKey = SecretKeySpec(
+                ACTIVATION_SECRET.toByteArray(Charsets.UTF_8),
+                "HmacSHA256"
             )
 
-            val publicKey = KeyFactory.getInstance("RSA")
-                .generatePublic(
-                    X509EncodedKeySpec(keyBytes)
-                )
+            mac.init(secretKey)
 
-            val verifier = Signature.getInstance("SHA256withRSA")
-
-            verifier.initVerify(publicKey)
-            verifier.update(signedData.toByteArray(Charsets.UTF_8))
-
-            val signatureBytes = Base64.decode(
-                signatureText,
-                Base64.DEFAULT
+            val expectedBytes = mac.doFinal(
+                signedData.toByteArray(Charsets.UTF_8)
             )
 
-            verifier.verify(signatureBytes)
+            val expectedCode = Base64.encodeToString(
+                expectedBytes,
+                Base64.NO_WRAP or Base64.NO_PADDING or Base64.URL_SAFE
+            )
+
+            MessageDigest.isEqual(
+                expectedCode.toByteArray(Charsets.UTF_8),
+                licenseCode.trim().toByteArray(Charsets.UTF_8)
+            )
 
         } catch (e: Exception) {
             false
         }
     }
 
+    /**
+     * إلغاء التفعيل من الجهاز الحالي.
+     */
     fun deactivate(context: Context): Boolean {
+
         return context.getSharedPreferences(
             PREFS_NAME,
             Context.MODE_PRIVATE
