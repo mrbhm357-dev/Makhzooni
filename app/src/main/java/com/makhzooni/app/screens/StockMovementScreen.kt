@@ -8,6 +8,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.makhzooni.app.data.AppDatabase
 import com.makhzooni.app.data.StockMovement
 import java.text.SimpleDateFormat
@@ -48,28 +49,48 @@ fun StockMovementScreen() {
     ) {
         movements.filter { movement ->
 
+            val query = searchQuery.trim()
+
             val matchesSearch =
-                searchQuery.isBlank() ||
+                query.isBlank() ||
                 movement.productName.contains(
-                    searchQuery,
+                    query,
                     ignoreCase = true
                 ) ||
                 movement.reference.contains(
-                    searchQuery,
+                    query,
                     ignoreCase = true
                 ) ||
                 movement.notes.contains(
-                    searchQuery,
+                    query,
                     ignoreCase = true
                 )
 
-            val matchesFilter =
-                selectedFilter == "الكل" ||
-                movement.movementType == selectedFilter
+            val matchesFilter = when (selectedFilter) {
+                "الزيادة" -> movement.movementType == "زيادة"
+                "النقصان" -> movement.movementType == "نقصان"
+                else -> true
+            }
 
             matchesSearch && matchesFilter
         }
     }
+
+    val increaseCount = movements.count {
+        it.movementType == "زيادة"
+    }
+
+    val decreaseCount = movements.count {
+        it.movementType == "نقصان"
+    }
+
+    val increaseQuantity = movements
+        .filter { it.movementType == "زيادة" }
+        .sumOf { it.quantity }
+
+    val decreaseQuantity = movements
+        .filter { it.movementType == "نقصان" }
+        .sumOf { it.quantity }
 
     Scaffold(
         topBar = {
@@ -95,15 +116,59 @@ fun StockMovementScreen() {
                 },
                 modifier = Modifier.fillMaxWidth(),
                 label = {
-                    Text("البحث عن منتج")
+                    Text("البحث عن حركة")
                 },
                 placeholder = {
-                    Text("اكتب اسم المنتج أو المرجع")
+                    Text("اسم المنتج أو المرجع أو الملاحظات")
                 },
                 singleLine = true
             )
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Card(
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+
+                    Text(
+                        "ملخص حركات المخزون",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+
+                    HorizontalDivider()
+
+                    SummaryRow(
+                        title = "إجمالي الحركات",
+                        value = movements.size.toString()
+                    )
+
+                    SummaryRow(
+                        title = "عدد حركات الزيادة",
+                        value = increaseCount.toString()
+                    )
+
+                    SummaryRow(
+                        title = "كمية الزيادة",
+                        value = formatMovementNumber(increaseQuantity)
+                    )
+
+                    SummaryRow(
+                        title = "عدد حركات النقصان",
+                        value = decreaseCount.toString()
+                    )
+
+                    SummaryRow(
+                        title = "كمية النقصان",
+                        value = formatMovementNumber(decreaseQuantity)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -111,7 +176,7 @@ fun StockMovementScreen() {
             ) {
 
                 Text(
-                    text = "تصفية الحركات",
+                    "تصفية الحركات",
                     style = MaterialTheme.typography.titleMedium
                 )
 
@@ -134,8 +199,8 @@ fun StockMovementScreen() {
 
                         listOf(
                             "الكل",
-                            "زيادة",
-                            "نقصان"
+                            "الزيادة",
+                            "النقصان"
                         ).forEach { filter ->
 
                             DropdownMenuItem(
@@ -152,39 +217,21 @@ fun StockMovementScreen() {
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor =
-                        MaterialTheme.colorScheme.secondaryContainer
-                )
-            ) {
+            Text(
+                "النتائج: ${filteredMovements.size}",
+                style = MaterialTheme.typography.bodySmall
+            )
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-
-                    Text("إجمالي الحركات")
-
-                    Text(
-                        text = filteredMovements.size.toString(),
-                        style = MaterialTheme.typography.titleLarge
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             if (filteredMovements.isEmpty()) {
 
                 Box(
                     modifier = Modifier
-                        .fillMaxSize()
+                        .fillMaxWidth()
+                        .weight(1f)
                         .padding(16.dp)
                 ) {
 
@@ -200,7 +247,7 @@ fun StockMovementScreen() {
             } else {
 
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -215,6 +262,24 @@ fun StockMovementScreen() {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SummaryRow(
+    title: String,
+    value: String
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(title)
+
+        Text(
+            value,
+            style = MaterialTheme.typography.titleMedium
+        )
     }
 }
 
@@ -261,16 +326,19 @@ private fun StockMovementCard(
 
             HorizontalDivider()
 
-            Text(
-                text = "الكمية المتغيرة: ${movement.quantity}"
+            SummaryRow(
+                "الكمية المتغيرة",
+                formatMovementNumber(movement.quantity)
             )
 
-            Text(
-                text = "الكمية السابقة: ${movement.previousQuantity}"
+            SummaryRow(
+                "الكمية السابقة",
+                formatMovementNumber(movement.previousQuantity)
             )
 
-            Text(
-                text = "الكمية الجديدة: ${movement.newQuantity}"
+            SummaryRow(
+                "الكمية الجديدة",
+                formatMovementNumber(movement.newQuantity)
             )
 
             if (movement.notes.isNotBlank()) {
@@ -288,5 +356,15 @@ private fun StockMovementCard(
                 style = MaterialTheme.typography.bodySmall
             )
         }
+    }
+}
+
+private fun formatMovementNumber(
+    value: Double
+): String {
+    return if (value % 1.0 == 0.0) {
+        value.toLong().toString()
+    } else {
+        String.format(Locale.US, "%.2f", value)
     }
 }
