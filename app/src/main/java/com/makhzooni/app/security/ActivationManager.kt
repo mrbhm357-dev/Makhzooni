@@ -15,21 +15,16 @@ private const val LICENSE_KEY = "saved_license"
 private const val APP_ID = "com.makhzooni.app"
 private const val LICENSE_PREFIX = "MAKHZOONI1"
 
-// المفتاح العام فقط.
-// المفتاح الخاص لإصدار التراخيص لا يوضع داخل التطبيق.
 private const val PUBLIC_KEY = """
-    MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAv2sss5jlGUOFaBMpvzcU
-    96rk6jrr10Ep65NoXz/sMEJukZd++FegeA6JmiG4Iz7JknpF6FsRdvIoXt71TmN0
-    cGsVkHHkzk4i7wyH4UpZaB2Q83M4lDnL0hOZovX+FXOpvXMLf2yFMAkr16uUzsGF
-    N1UPnMdvF2/EMk2eF/XTiR5wKJN7QXAVW5DdqeSlf9P7pMwYIFCG9KpFAsLNVY78
-    wr4+DkrzDjdCT02g2B8KLsUthdwmf6z+02QvOCmtYP2UH8Og83aG2RI6umuxrMw+
-    /ErOxca9yZ+pt7xQNhx0BW2iKAyaz8vPrfQy+TjDjVEgigAl71709lACnW/WRzDx
-    wQIDAQAB
+    MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA5F7AyoRHscFY+4yD7N9K
+    WZvT4nwkCGnr1zRTEcy8fMHKsYn0BdlM/TVCHHNGAz2wvaqBsOoZG8kzVaFlWsqn
+    447V5M4ul5kDsDgTHjQPHb8L9fqEKV4IsBp8PApvSjQlnpPhZYzUw7Aetsk57IzH
+    MBxwOwDRATmYHe6zMTBY3kzlWYXhcRrMCHXi2OaTunCtUNOcd8NiAcWz0yC96696
+    vHcHiqKS6jrCXZMQwgwM4PcuSEw2vRyEyGJ9+hQRjom4s46YO3KVYSAWllXhs803
+    SMBluB1mbNVpaR20mQ6ahG486aI4OURquTXEM99pSQU34+7TsgFVyZbvnqsjq7BD
+    fwIDAQAB
 """
 
-/**
- * الحصول على معرّف الجهاز.
- */
 fun getDeviceId(context: Context): String {
     return Settings.Secure.getString(
         context.contentResolver,
@@ -37,12 +32,6 @@ fun getDeviceId(context: Context): String {
     ) ?: ""
 }
 
-/**
- * تفعيل التطبيق باستخدام ترخيص موقع رقمياً.
- *
- * صيغة الترخيص:
- * Base64URL(payload).Base64URL(signature)
- */
 fun activate(
     context: Context,
     licenseCode: String
@@ -62,9 +51,6 @@ fun activate(
         .commit()
 }
 
-/**
- * التحقق من حالة التفعيل عند تشغيل التطبيق.
- */
 fun isActivated(context: Context): Boolean {
 
     val savedCode = context.getSharedPreferences(
@@ -75,9 +61,6 @@ fun isActivated(context: Context): Boolean {
     return verifyLicense(context, savedCode)
 }
 
-/**
- * التحقق من صحة الترخيص والتوقيع وربطه بالجهاز.
- */
 private fun verifyLicense(
     context: Context,
     licenseCode: String
@@ -87,21 +70,29 @@ private fun verifyLicense(
 
         val deviceId = getDeviceId(context)
 
-        if (deviceId.isBlank()) return false
-        if (licenseCode.isBlank()) return false
+        if (deviceId.isBlank() || licenseCode.isBlank()) {
+            return false
+        }
 
         val parts = licenseCode.split(".")
 
-        if (parts.size != 2) return false
+        if (parts.size != 2) {
+            return false
+        }
+
+        val decoderFlags =
+            Base64.URL_SAFE or
+            Base64.NO_WRAP or
+            Base64.NO_PADDING
 
         val payloadBytes = Base64.decode(
             parts[0],
-            Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
+            decoderFlags
         )
 
         val signatureBytes = Base64.decode(
             parts[1],
-            Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
+            decoderFlags
         )
 
         val payload = String(
@@ -112,7 +103,6 @@ private fun verifyLicense(
         val fields = payload.split("|")
 
         if (fields.size != 4) return false
-
         if (fields[0] != LICENSE_PREFIX) return false
         if (fields[1] != APP_ID) return false
         if (fields[2] != deviceId) return false
@@ -142,9 +132,6 @@ private fun verifyLicense(
     }
 }
 
-/**
- * إلغاء التفعيل من الجهاز الحالي.
- */
 fun deactivate(context: Context): Boolean {
 
     return context.getSharedPreferences(
