@@ -1,7 +1,6 @@
 package com.makhzooni.app
 
 import android.os.Bundle
-import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -10,12 +9,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.*
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-
+import android.content.Context
 import com.makhzooni.app.expiry.ExpiryWorkScheduler
-import com.makhzooni.app.security.ActivationGate
 import com.makhzooni.app.screens.*
+import com.makhzooni.app.security.ActivationGate
 
 class MainActivity : ComponentActivity() {
 
@@ -33,19 +30,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun MakhzooniApp() {
 
-    val context = LocalContext.current
-
-    var currentScreen by remember {
-        mutableStateOf("home")
-    }
-
-    var selectedInventoryId by remember {
-        mutableIntStateOf(-1)
-    }
-
-    var initialBarcode by remember {
-        mutableStateOf<String?>(null)
-    }
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     val preferences = remember {
         context.getSharedPreferences(
@@ -66,228 +51,177 @@ fun MakhzooniApp() {
         )
     }
 
-    val darkMode = when (appearanceMode) {
+    val systemDark = isSystemInDarkTheme()
+
+    val darkTheme = when (appearanceMode) {
         "dark" -> true
         "light" -> false
-        else -> isSystemInDarkTheme()
-    }
-
-    val primaryColor = when (selectedColor) {
-        "green" -> Color(0xFF2E7D32)
-        "purple" -> Color(0xFF7B1FA2)
-        "orange" -> Color(0xFFEF6C00)
-        "red" -> Color(0xFFC62828)
-        "gray" -> Color(0xFF616161)
-        else -> Color(0xFF1976D2)
-    }
-
-    val colorScheme = if (darkMode) {
-        darkColorScheme(
-            primary = primaryColor
-        )
-    } else {
-        lightColorScheme(
-            primary = primaryColor
-        )
+        else -> systemDark
     }
 
     MaterialTheme(
-        colorScheme = colorScheme
+        colorScheme = if (darkTheme) {
+            darkColorScheme()
+        } else {
+            lightColorScheme()
+        }
     ) {
 
         ActivationGate {
 
-            BackHandler(
-                enabled = currentScreen != "home"
-            ) {
-                currentScreen = when (currentScreen) {
-
-                    "inventory_details" -> "inventory"
-
-                    "barcode_scanner" -> "products"
-
-                    "annual_report_details" ->
-                        "annual_inventory_report"
-
-                    else -> "home"
+            MakhzooniNavigation(
+                appearanceMode = appearanceMode,
+                selectedColor = selectedColor,
+                onAppearanceModeChange = { mode ->
+                    appearanceMode = mode
+                    preferences.edit()
+                        .putString("mode", mode)
+                        .apply()
+                },
+                onColorChange = { color ->
+                    selectedColor = color
+                    preferences.edit()
+                        .putString("color", color)
+                        .apply()
                 }
-            }
+            )
+        }
+    }
+}
 
-            when (currentScreen) {
+@Composable
+private fun MakhzooniNavigation(
+    appearanceMode: String,
+    selectedColor: String,
+    onAppearanceModeChange: (String) -> Unit,
+    onColorChange: (String) -> Unit
+) {
 
-                // الصفحة الرئيسية
-                "home" -> {
+    var currentScreen by remember {
+        mutableStateOf("home")
+    }
 
-                    HomeScreen(
-                        onNavigate = { destination ->
-                            currentScreen = destination
-                        }
-                    )
+    var selectedInventoryId by remember {
+        mutableIntStateOf(-1)
+    }
+
+    var scannedBarcode by remember {
+        mutableStateOf<String?>(null)
+    }
+
+    BackHandler(
+        enabled = currentScreen != "home"
+    ) {
+        currentScreen = when (currentScreen) {
+            "inventory_details" -> "inventory"
+            "barcode_scanner" -> "products"
+            else -> "home"
+        }
+    }
+
+    when (currentScreen) {
+
+        "home" -> {
+            HomeScreen(
+                onNavigate = { destination ->
+                    currentScreen = destination
                 }
+            )
+        }
 
-                // إدارة المنتجات
-                "products" -> {
+        "products" -> {
+            ProductsScreen(
+                onBack = {
+                    currentScreen = "home"
+                },
+                initialBarcode = scannedBarcode
+            )
+        }
 
-                    ProductsScreen(
-                        onBack = {
-                            currentScreen = "home"
-                        },
-                        initialBarcode = initialBarcode
-                    )
-
-                    LaunchedEffect(Unit) {
-                        initialBarcode = null
-                    }
+        "barcode_scanner" -> {
+            BarcodeScannerScreen(
+                onBarcodeDetected = { barcode ->
+                    scannedBarcode = barcode
+                    currentScreen = "products"
+                },
+                onBack = {
+                    currentScreen = "products"
                 }
+            )
+        }
 
-                // قارئ الباركود
-                "barcode_scanner" -> {
-
-                    BarcodeScannerScreen(
-                        onBarcodeDetected = { barcode ->
-
-                            initialBarcode = barcode
-
-                            currentScreen = "products"
-                        },
-                        onBack = {
-                            currentScreen = "products"
-                        }
-                    )
+        "inventory" -> {
+            InventoryScreen(
+                onOpenInventory = { inventoryId ->
+                    selectedInventoryId = inventoryId
+                    currentScreen = "inventory_details"
                 }
+            )
+        }
 
-                // الجرد السنوي
-                "inventory" -> {
-
-                    InventoryScreen(
-                        onOpenInventory = { id ->
-
-                            selectedInventoryId = id
-
-                            currentScreen = "inventory_details"
-                        }
-                    )
+        "inventory_details" -> {
+            InventoryDetailsScreen(
+                inventoryCountId = selectedInventoryId,
+                onBack = {
+                    currentScreen = "inventory"
                 }
+            )
+        }
 
-                // تفاصيل الجرد
-                "inventory_details" -> {
+        "inventory_comparison" -> {
+            InventoryComparisonScreen()
+        }
 
-                    InventoryDetailsScreen(
-                        inventoryCountId = selectedInventoryId,
-                        onBack = {
-                            currentScreen = "inventory"
-                        }
-                    )
+        "stock_movements" -> {
+            StockMovementScreen()
+        }
+
+        "expiry" -> {
+            ExpiryScreen()
+        }
+
+        "annual_inventory_report" -> {
+            AnnualInventoryReportScreen(
+                onBack = {
+                    currentScreen = "home"
+                },
+                onOpenReport = { inventoryId ->
+                    selectedInventoryId = inventoryId
+                    currentScreen = "inventory_details"
                 }
+            )
+        }
 
-                // مقارنة الجرد
-                "inventory_comparison" -> {
+        "backup" -> {
+            BackupScreen()
+        }
 
-                    InventoryComparisonScreen()
+        "business_settings" -> {
+            BusinessSettingsScreen(
+                onBack = {
+                    currentScreen = "home"
                 }
+            )
+        }
 
-                // حركة المخزون
-                "stock_movements" -> {
-
-                    StockMovementScreen()
+        "appearance" -> {
+            AppearanceSettingsScreen(
+                mode = appearanceMode,
+                selectedColor = selectedColor,
+                onModeChange = onAppearanceModeChange,
+                onColorChange = onColorChange,
+                onBack = {
+                    currentScreen = "home"
                 }
+            )
+        }
 
-                // تواريخ الصلاحية
-                "expiry" -> {
+        "reports" -> {
+            ReportsScreen()
+        }
 
-                    ExpiryScreen()
-                }
-
-                // تقارير الجرد السنوي
-                "annual_inventory_report" -> {
-
-                    AnnualInventoryReportScreen(
-                        onBack = {
-                            currentScreen = "home"
-                        },
-                        onOpenReport = { id ->
-
-                            selectedInventoryId = id
-
-                            currentScreen = "annual_report_details"
-                        }
-                    )
-                }
-
-                // تفاصيل تقرير الجرد
-                "annual_report_details" -> {
-
-                    InventoryDetailsScreen(
-                        inventoryCountId = selectedInventoryId,
-                        onBack = {
-                            currentScreen = "annual_inventory_report"
-                        }
-                    )
-                }
-
-                // النسخ الاحتياطي
-                "backup" -> {
-
-                    BackupScreen()
-                }
-
-                // إعدادات المنشأة
-                "business_settings" -> {
-
-                    BusinessSettingsScreen(
-                        onBack = {
-                            currentScreen = "home"
-                        }
-                    )
-                }
-
-                // إعدادات المظهر
-                "appearance" -> {
-
-                    AppearanceSettingsScreen(
-                        mode = appearanceMode,
-                        selectedColor = selectedColor,
-
-                        onModeChange = { mode ->
-
-                            appearanceMode = mode
-
-                            preferences.edit()
-                                .putString("mode", mode)
-                                .apply()
-                        },
-
-                        onColorChange = { color ->
-
-                            selectedColor = color
-
-                            preferences.edit()
-                                .putString("color", color)
-                                .apply()
-                        },
-
-                        onBack = {
-                            currentScreen = "home"
-                        }
-                    )
-                }
-
-                // التقارير
-                "reports" -> {
-
-                    ReportsScreen()
-                }
-
-                // الشاشة الافتراضية
-                else -> {
-
-                    HomeScreen(
-                        onNavigate = { destination ->
-                            currentScreen = destination
-                        }
-                    )
-                }
-            }
+        else -> {
+            currentScreen = "home"
         }
     }
 }
