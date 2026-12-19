@@ -10,19 +10,14 @@ import java.util.zip.ZipOutputStream
 
 object ExportManager {
 
-    /**
-     * إنشاء ملف Excel لتقرير الجرد.
-     *
-     * @param context سياق التطبيق
-     * @param fileName اسم الملف
-     * @param rows بيانات التقرير
-     * @return الملف الناتج أو null عند الفشل
-     */
+    @Synchronized
     fun exportExcel(
         context: Context,
         fileName: String,
         rows: List<List<String>>
     ): File? {
+
+        var temporaryFile: File? = null
 
         return try {
 
@@ -30,88 +25,118 @@ object ExportManager {
                 Environment.DIRECTORY_DOCUMENTS
             ) ?: File(context.filesDir, "exports")
 
-            if (!directory.exists()) {
-                directory.mkdirs()
-            }
-
-            val safeName = fileName
-                .replace("/", "_")
-                .replace("\\", "_")
-                .let {
-                    if (it.endsWith(".xlsx", true)) {
-                        it
-                    } else {
-                        "$it.xlsx"
-                    }
-                }
-
-            val destinationFile = File(directory, safeName)
-
-            val temporaryFile = File(
-                directory,
-                "${safeName}.tmp"
-            )
-
-            ZipOutputStream(
-                FileOutputStream(temporaryFile)
-            ).use { zip ->
-
-                addEntry(
-                    zip,
-                    "[Content_Types].xml",
-                    contentTypesXml()
-                )
-
-                addEntry(
-                    zip,
-                    "_rels/.rels",
-                    rootRelationshipsXml()
-                )
-
-                addEntry(
-                    zip,
-                    "xl/workbook.xml",
-                    workbookXml()
-                )
-
-                addEntry(
-                    zip,
-                    "xl/_rels/workbook.xml.rels",
-                    workbookRelationshipsXml()
-                )
-
-                addEntry(
-                    zip,
-                    "xl/worksheets/sheet1.xml",
-                    worksheetXml(rows)
-                )
-            }
-
-            if (!replaceFile(temporaryFile, destinationFile)) {
-                temporaryFile.delete()
+            if (!directory.exists() && !directory.mkdirs()) {
                 return null
             }
 
+            val safeName = sanitizeFileName(fileName)
+
+            if (safeName.isBlank()) {
+                return null
+            }
+
+            val destinationFile = File(directory, safeName)
+
+            temporaryFile = File.createTempFile(
+                "makhzooni_export_",
+                ".tmp",
+                directory
+            )
+
+            FileOutputStream(temporaryFile).use { output ->
+
+                ZipOutputStream(output).use { zip ->
+
+                    addEntry(
+                        zip,
+                        "[Content_Types].xml",
+                        contentTypesXml()
+                    )
+
+                    addEntry(
+                        zip,
+                        "_rels/.rels",
+                        rootRelationshipsXml()
+                    )
+
+                    addEntry(
+                        zip,
+                        "xl/workbook.xml",
+                        workbookXml()
+                    )
+
+                    addEntry(
+                        zip,
+                        "xl/_rels/workbook.xml.rels",
+                        workbookRelationshipsXml()
+                    )
+
+                    addEntry(
+                        zip,
+                        "xl/worksheets/sheet1.xml",
+                        worksheetXml(rows)
+                    )
+
+                    zip.flush()
+                    output.fd.sync()
+                }
+            }
+
+            if (!isValidExcelFile(temporaryFile)) {
+                return null
+            }
+
+            if (!replaceFile(temporaryFile, destinationFile)) {
+                return null
+            }
+
+            temporaryFile = null
+
             destinationFile
 
-        } catch (e: Exception) {
+        } catch (_: Exception) {
 
             null
+
+        } finally {
+
+            temporaryFile?.delete()
         }
     }
 
-    /**
-     * إنشاء ملف XML داخل ملف Excel.
-     */
+    private fun sanitizeFileName(name: String): String {
+
+        var result = name.trim()
+            .replace("/", "_")
+            .replace("\\", "_")
+            .replace(":", "_")
+            .replace("*", "_")
+            .replace("?", "_")
+            .replace("\"", "_")
+            .replace("<", "_")
+            .replace(">", "_")
+            .replace("|", "_")
+
+        result = result.trim('.', ' ')
+
+        if (result.isBlank()) {
+            return ""
+        }
+
+        if (!result.endsWith(".xlsx", ignoreCase = true)) {
+            result += ".xlsx"
+        }
+
+        return result
+    }
+
     private fun addEntry(
         zip: ZipOutputStream,
         name: String,
         content: String
     ) {
 
-        zip.putNextEntry(
-            ZipEntry(name)
-        )
+        zip.putNextEntry(ZipEntry(name))
 
         zip.write(
             content.toByteArray(StandardCharsets.UTF_8)
@@ -120,9 +145,6 @@ object ExportManager {
         zip.closeEntry()
     }
 
-    /**
-     * تعريف أنواع الملفات داخل Excel.
-     */
     private fun contentTypesXml(): String {
 
         return """
@@ -136,9 +158,6 @@ object ExportManager {
         """.trimIndent()
     }
 
-    /**
-     * العلاقات الرئيسية لملف Excel.
-     */
     private fun rootRelationshipsXml(): String {
 
         return """
@@ -152,9 +171,6 @@ object ExportManager {
         """.trimIndent()
     }
 
-    /**
-     * تعريف المصنف.
-     */
     private fun workbookXml(): String {
 
         return """
@@ -162,21 +178,16 @@ object ExportManager {
             <workbook
                 xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
                 xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-
                 <sheets>
                     <sheet
                         name="تقرير الجرد"
                         sheetId="1"
                         r:id="rId1"/>
                 </sheets>
-
             </workbook>
         """.trimIndent()
     }
 
-    /**
-     * ربط ورقة العمل بالمصنف.
-     */
     private fun workbookRelationshipsXml(): String {
 
         return """
@@ -190,9 +201,6 @@ object ExportManager {
         """.trimIndent()
     }
 
-    /**
-     * إنشاء ورقة Excel من البيانات.
-     */
     private fun worksheetXml(
         rows: List<List<String>>
     ): String {
@@ -217,9 +225,7 @@ object ExportManager {
 
             val rowNumber = rowIndex + 1
 
-            xml.append(
-                """<row r="$rowNumber">"""
-            )
+            xml.append("""<row r="$rowNumber">""")
 
             row.forEachIndexed { columnIndex, value ->
 
@@ -246,9 +252,6 @@ object ExportManager {
         return xml.toString()
     }
 
-    /**
-     * تحويل رقم العمود إلى اسم Excel.
-     */
     private fun columnName(
         columnNumber: Int
     ): String {
@@ -272,66 +275,154 @@ object ExportManager {
         return result.toString()
     }
 
-    /**
-     * حماية نصوص XML من الرموز الخاصة.
-     */
     private fun escapeXml(
         value: String
     ): String {
 
-        return value
-            .replace("&", "&amp;")
-            .replace("<", "&lt;")
-            .replace(">", "&gt;")
-            .replace("\"", "&quot;")
-            .replace("'", "&apos;")
+        return buildString {
+
+            value.forEach { character ->
+
+                when (character) {
+
+                    '&' -> append("&amp;")
+                    '<' -> append("&lt;")
+                    '>' -> append("&gt;")
+                    '"' -> append("&quot;")
+                    '\'' -> append("&apos;")
+
+                    else -> {
+
+                        if (
+                            character == '\t' ||
+                            character == '\n' ||
+                            character == '\r' ||
+                            character.code >= 32
+                        ) {
+                            append(character)
+                        }
+                    }
+                }
+            }
+        }
     }
 
-    /**
-     * استبدال الملف القديم مع إمكانية استعادته
-     * إذا فشل إنشاء الملف الجديد.
-     */
+    private fun isValidExcelFile(file: File): Boolean {
+
+        if (!file.exists() || file.length() == 0L) {
+            return false
+        }
+
+        return try {
+
+            java.util.zip.ZipFile(file).use { zip ->
+
+                val requiredEntries = listOf(
+                    "[Content_Types].xml",
+                    "_rels/.rels",
+                    "xl/workbook.xml",
+                    "xl/_rels/workbook.xml.rels",
+                    "xl/worksheets/sheet1.xml"
+                )
+
+                requiredEntries.all { entry ->
+                    zip.getEntry(entry) != null
+                }
+            }
+
+        } catch (_: Exception) {
+
+            false
+        }
+    }
+
     private fun replaceFile(
         temporaryFile: File,
         destinationFile: File
     ): Boolean {
 
+        val backupFile = File(
+            destinationFile.parentFile,
+            "${destinationFile.name}.bak"
+        )
+
+        var oldFileMoved = false
+        var newFileInstalled = false
+
         return try {
 
-            val backupFile = File(
-                destinationFile.parentFile,
-                "${destinationFile.name}.bak"
-            )
-
-            if (backupFile.exists()) {
-                backupFile.delete()
+            if (backupFile.exists() && !backupFile.delete()) {
+                return false
             }
 
             if (destinationFile.exists()) {
 
                 if (!destinationFile.renameTo(backupFile)) {
-                    return false
+                    copyFile(destinationFile, backupFile)
+
+                    if (!destinationFile.delete()) {
+                        backupFile.delete()
+                        return false
+                    }
                 }
+
+                oldFileMoved = true
             }
 
             if (!temporaryFile.renameTo(destinationFile)) {
 
-                if (backupFile.exists()) {
-                    backupFile.renameTo(destinationFile)
+                copyFile(temporaryFile, destinationFile)
+
+                if (!isValidExcelFile(destinationFile)) {
+                    destinationFile.delete()
+                    throw IllegalStateException("Excel installation failed")
                 }
-
-                return false
             }
 
-            if (backupFile.exists()) {
-                backupFile.delete()
+            newFileInstalled = true
+
+            if (!isValidExcelFile(destinationFile)) {
+                throw IllegalStateException("Invalid Excel file")
             }
+
+            backupFile.delete()
 
             true
 
-        } catch (e: Exception) {
+        } catch (_: Exception) {
+
+            if (newFileInstalled || destinationFile.exists()) {
+                destinationFile.delete()
+            }
+
+            if (oldFileMoved && backupFile.exists()) {
+
+                if (!backupFile.renameTo(destinationFile)) {
+
+                    try {
+                        copyFile(backupFile, destinationFile)
+                    } catch (_: Exception) {
+                    }
+                }
+            }
 
             false
+        }
+    }
+
+    private fun copyFile(
+        source: File,
+        destination: File
+    ) {
+
+        source.inputStream().use { input ->
+
+            FileOutputStream(destination).use { output ->
+
+                input.copyTo(output)
+
+                output.fd.sync()
+            }
         }
     }
 }
