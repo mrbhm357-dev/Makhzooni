@@ -6,11 +6,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.platform.LocalContext
 import com.makhzooni.app.data.AppDatabase
-import com.makhzooni.app.data.InventoryCount
 import com.makhzooni.app.data.InventoryCountItem
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -25,7 +24,6 @@ private data class ComparisonResult(
 
 @Composable
 fun InventoryComparisonScreen() {
-
     val context = LocalContext.current
 
     val database = remember {
@@ -40,72 +38,39 @@ fun InventoryComparisonScreen() {
 
     val scope = rememberCoroutineScope()
 
-    var oldInventoryId by remember {
-        mutableIntStateOf(-1)
-    }
+    var oldInventoryId by remember { mutableIntStateOf(-1) }
+    var newInventoryId by remember { mutableIntStateOf(-1) }
 
-    var newInventoryId by remember {
-        mutableIntStateOf(-1)
-    }
-
-    var oldExpanded by remember {
-        mutableStateOf(false)
-    }
-
-    var newExpanded by remember {
-        mutableStateOf(false)
-    }
+    var oldExpanded by remember { mutableStateOf(false) }
+    var newExpanded by remember { mutableStateOf(false) }
 
     var results by remember {
         mutableStateOf<List<ComparisonResult>>(emptyList())
     }
 
-    var loading by remember {
-        mutableStateOf(false)
-    }
+    var uncountedCount by remember { mutableIntStateOf(0) }
+    var loading by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    var compared by remember { mutableStateOf(false) }
 
-    var message by remember {
-        mutableStateOf("")
-    }
+    val oldInventory = inventories.find { it.id == oldInventoryId }
+    val newInventory = inventories.find { it.id == newInventoryId }
 
-    var compared by remember {
-        mutableStateOf(false)
-    }
+    val increased = results.count { it.status == "زيادة" }
+    val decreased = results.count { it.status == "نقص" }
+    val unchanged = results.count { it.status == "ثابت" }
+    val added = results.count { it.status == "جديد" }
+    val removed = results.count { it.status == "اختفى" }
 
-    val oldInventory = inventories.find {
-        it.id == oldInventoryId
-    }
-
-    val newInventory = inventories.find {
-        it.id == newInventoryId
-    }
-
-    val increased = results.count {
-        it.status == "زيادة"
-    }
-
-    val decreased = results.count {
-        it.status == "نقص"
-    }
-
-    val unchanged = results.count {
-        it.status == "ثابت"
-    }
-
-    val added = results.count {
-        it.status == "جديد"
-    }
-
-    val removed = results.count {
-        it.status == "اختفى"
-    }
+    val totalOld = results.sumOf { it.oldQuantity }
+    val totalNew = results.sumOf { it.newQuantity }
+    val totalDifference = totalNew - totalOld
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(16.dp)
     ) {
-
         Text(
             text = "مقارنة الجرد السنوي",
             fontSize = 26.sp
@@ -113,18 +78,15 @@ fun InventoryComparisonScreen() {
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        Text("قارن كميات المنتجات بين عمليتي جرد مختلفتين")
+        Text("قارن الكميات الفعلية بين عمليتي جرد مختلفتين")
 
         Spacer(modifier = Modifier.height(20.dp))
 
         Text("الجرد القديم")
 
         Box {
-
             OutlinedButton(
-                onClick = {
-                    oldExpanded = true
-                },
+                onClick = { oldExpanded = true },
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
@@ -136,13 +98,9 @@ fun InventoryComparisonScreen() {
 
             DropdownMenu(
                 expanded = oldExpanded,
-                onDismissRequest = {
-                    oldExpanded = false
-                }
+                onDismissRequest = { oldExpanded = false }
             ) {
-
                 inventories.forEach { inventory ->
-
                     DropdownMenuItem(
                         text = {
                             Text("${inventory.name} - ${inventory.year}")
@@ -151,6 +109,8 @@ fun InventoryComparisonScreen() {
                             oldInventoryId = inventory.id
                             oldExpanded = false
                             compared = false
+                            results = emptyList()
+                            message = ""
                         }
                     )
                 }
@@ -162,11 +122,8 @@ fun InventoryComparisonScreen() {
         Text("الجرد الجديد")
 
         Box {
-
             OutlinedButton(
-                onClick = {
-                    newExpanded = true
-                },
+                onClick = { newExpanded = true },
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
@@ -178,13 +135,9 @@ fun InventoryComparisonScreen() {
 
             DropdownMenu(
                 expanded = newExpanded,
-                onDismissRequest = {
-                    newExpanded = false
-                }
+                onDismissRequest = { newExpanded = false }
             ) {
-
                 inventories.forEach { inventory ->
-
                     DropdownMenuItem(
                         text = {
                             Text("${inventory.name} - ${inventory.year}")
@@ -193,6 +146,8 @@ fun InventoryComparisonScreen() {
                             newInventoryId = inventory.id
                             newExpanded = false
                             compared = false
+                            results = emptyList()
+                            message = ""
                         }
                     )
                 }
@@ -203,18 +158,12 @@ fun InventoryComparisonScreen() {
 
         Button(
             onClick = {
-
-                if (
-                    oldInventoryId == -1 ||
-                    newInventoryId == -1
-                ) {
-
+                if (oldInventoryId == -1 || newInventoryId == -1) {
                     message = "اختر عمليتي الجرد أولاً"
                     return@Button
                 }
 
                 if (oldInventoryId == newInventoryId) {
-
                     message = "اختر عمليتي جرد مختلفتين"
                     return@Button
                 }
@@ -224,34 +173,30 @@ fun InventoryComparisonScreen() {
                 message = ""
 
                 scope.launch {
-
                     try {
+                        val oldItems =
+                            inventoryDao.getItemsOnce(oldInventoryId)
 
-                        val oldItems = inventoryDao
-                            .getItemsOnce(oldInventoryId)
+                        val newItems =
+                            inventoryDao.getItemsOnce(newInventoryId)
 
-                        val newItems = inventoryDao
-                            .getItemsOnce(newInventoryId)
-
-                        results = compareInventories(
+                        val comparison = compareInventories(
                             oldItems,
                             newItems
                         )
 
+                        results = comparison.first
+                        uncountedCount = comparison.second
                         compared = true
 
                         message = if (results.isEmpty()) {
-                            "لا توجد منتجات يمكن مقارنتها"
+                            "لا توجد منتجات مكتملة العد للمقارنة"
                         } else {
                             "تمت المقارنة بنجاح"
                         }
-
                     } catch (e: Exception) {
-
                         message = "تعذرت المقارنة: ${e.message}"
-
                     } finally {
-
                         loading = false
                     }
                 }
@@ -259,7 +204,6 @@ fun InventoryComparisonScreen() {
             enabled = !loading,
             modifier = Modifier.fillMaxWidth()
         ) {
-
             Text(
                 if (loading) "جارٍ إجراء المقارنة..."
                 else "مقارنة الجرد"
@@ -267,33 +211,56 @@ fun InventoryComparisonScreen() {
         }
 
         if (message.isNotBlank()) {
-
             Spacer(modifier = Modifier.height(8.dp))
-
             Text(
                 text = message,
                 color = MaterialTheme.colorScheme.primary
             )
         }
 
-        if (compared && results.isNotEmpty()) {
-
+        if (compared) {
             Spacer(modifier = Modifier.height(16.dp))
 
-            Text(
-                "ملخص المقارنة",
-                style = MaterialTheme.typography.titleLarge
-            )
+            Card(
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp)
+                ) {
+                    Text(
+                        "ملخص المقارنة",
+                        style = MaterialTheme.typography.titleLarge
+                    )
 
-            ComparisonRow("المنتجات التي زادت", increased)
-            ComparisonRow("المنتجات التي نقصت", decreased)
-            ComparisonRow("المنتجات الثابتة", unchanged)
-            ComparisonRow("المنتجات الجديدة", added)
-            ComparisonRow("المنتجات المختفية", removed)
+                    ComparisonRow("المنتجات التي زادت", increased)
+                    ComparisonRow("المنتجات التي نقصت", decreased)
+                    ComparisonRow("المنتجات الثابتة", unchanged)
+                    ComparisonRow("المنتجات الجديدة", added)
+                    ComparisonRow("المنتجات المختفية", removed)
+                    ComparisonRow("منتجات لم يكتمل عدّها", uncountedCount)
 
-            HorizontalDivider(
-                modifier = Modifier.padding(vertical = 12.dp)
-            )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 8.dp)
+                    )
+
+                    Text("إجمالي الكمية القديمة: ${formatComparisonQuantity(totalOld)}")
+                    Text("إجمالي الكمية الجديدة: ${formatComparisonQuantity(totalNew)}")
+
+                    Text(
+                        "صافي الفرق: ${formatComparisonQuantity(totalDifference)}",
+                        color = when {
+                            totalDifference < 0 ->
+                                MaterialTheme.colorScheme.error
+                            totalDifference > 0 ->
+                                MaterialTheme.colorScheme.primary
+                            else ->
+                                MaterialTheme.colorScheme.onSurface
+                        }
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
 
             Text(
                 "تفاصيل المقارنة",
@@ -302,60 +269,60 @@ fun InventoryComparisonScreen() {
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            LazyColumn(
-                modifier = Modifier.weight(1f)
-            ) {
-
-                items(
-                    results,
-                    key = {
-                        "${it.productName}_${it.status}"
-                    }
-                ) { result ->
-
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 5.dp)
-                    ) {
-
-                        Column(
-                            modifier = Modifier.padding(12.dp)
+            if (results.isEmpty()) {
+                Text("لا توجد نتائج لعرضها")
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(
+                        items = results,
+                        key = {
+                            "${it.productName}_${it.status}"
+                        }
+                    ) { result ->
+                        Card(
+                            modifier = Modifier.fillMaxWidth()
                         ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp)
+                            ) {
+                                Text(
+                                    result.productName,
+                                    style = MaterialTheme.typography.titleMedium
+                                )
 
-                            Text(
-                                result.productName,
-                                style = MaterialTheme.typography.titleMedium
-                            )
+                                Text(
+                                    "الكمية القديمة: ${
+                                        formatComparisonQuantity(result.oldQuantity)
+                                    }"
+                                )
 
-                            Text(
-                                "الكمية القديمة: ${
-                                    formatComparisonQuantity(
-                                        result.oldQuantity
-                                    )
-                                }"
-                            )
+                                Text(
+                                    "الكمية الجديدة: ${
+                                        formatComparisonQuantity(result.newQuantity)
+                                    }"
+                                )
 
-                            Text(
-                                "الكمية الجديدة: ${
-                                    formatComparisonQuantity(
-                                        result.newQuantity
-                                    )
-                                }"
-                            )
+                                Text(
+                                    "الفرق: ${
+                                        formatComparisonQuantity(result.difference)
+                                    }"
+                                )
 
-                            Text(
-                                "الفرق: ${
-                                    formatComparisonQuantity(
-                                        result.difference
-                                    )
-                                }"
-                            )
-
-                            Text(
-                                "النتيجة: ${result.status}",
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                                Text(
+                                    "النتيجة: ${result.status}",
+                                    color = when (result.status) {
+                                        "نقص", "اختفى" ->
+                                            MaterialTheme.colorScheme.error
+                                        "زيادة", "جديد" ->
+                                            MaterialTheme.colorScheme.primary
+                                        else ->
+                                            MaterialTheme.colorScheme.onSurface
+                                    }
+                                )
+                            }
                         }
                     }
                 }
@@ -367,27 +334,21 @@ fun InventoryComparisonScreen() {
 private fun compareInventories(
     oldItems: List<InventoryCountItem>,
     newItems: List<InventoryCountItem>
-): List<ComparisonResult> {
+): Pair<List<ComparisonResult>, Int> {
 
-    val oldMap = oldItems.associateBy {
-        it.productId
-    }
-
-    val newMap = newItems.associateBy {
-        it.productId
-    }
+    val oldMap = oldItems.associateBy { it.productId }
+    val newMap = newItems.associateBy { it.productId }
 
     val results = mutableListOf<ComparisonResult>()
 
-    // مقارنة المنتجات الموجودة في الجردين
-    oldMap.forEach { (productId, oldItem) ->
+    var uncounted = 0
 
+    oldMap.forEach { (productId, oldItem) ->
         val newItem = newMap[productId]
 
         if (newItem != null) {
-
-            // لا نقارن منتجاً لم يتم عده في إحدى السنتين
             if (!oldItem.isCounted || !newItem.isCounted) {
+                uncounted++
                 return@forEach
             }
 
@@ -395,11 +356,8 @@ private fun compareInventories(
                 newItem.actualQuantity - oldItem.actualQuantity
 
             val status = when {
-
                 difference > 0 -> "زيادة"
-
                 difference < 0 -> "نقص"
-
                 else -> "ثابت"
             }
 
@@ -412,12 +370,7 @@ private fun compareInventories(
                     status = status
                 )
             )
-
         } else if (oldItem.isCounted) {
-
-            // المنتج كان موجوداً في الجرد القديم
-            // ولم يظهر في الجرد الجديد
-
             results.add(
                 ComparisonResult(
                     productName = oldItem.productName,
@@ -430,29 +383,28 @@ private fun compareInventories(
         }
     }
 
-    // المنتجات التي ظهرت لأول مرة في الجرد الجديد
     newMap.forEach { (productId, newItem) ->
-
-        if (
-            productId !in oldMap &&
-            newItem.isCounted
-        ) {
-
-            results.add(
-                ComparisonResult(
-                    productName = newItem.productName,
-                    oldQuantity = 0.0,
-                    newQuantity = newItem.actualQuantity,
-                    difference = newItem.actualQuantity,
-                    status = "جديد"
+        if (productId !in oldMap) {
+            if (newItem.isCounted) {
+                results.add(
+                    ComparisonResult(
+                        productName = newItem.productName,
+                        oldQuantity = 0.0,
+                        newQuantity = newItem.actualQuantity,
+                        difference = newItem.actualQuantity,
+                        status = "جديد"
+                    )
                 )
-            )
+            } else {
+                uncounted++
+            }
         }
     }
 
-    return results.sortedBy {
-        it.productName
-    }
+    return Pair(
+        results.sortedBy { it.productName },
+        uncounted
+    )
 }
 
 @Composable
@@ -460,16 +412,13 @@ private fun ComparisonRow(
     title: String,
     value: Int
 ) {
-
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 5.dp),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-
         Text(title)
-
         Text(
             value.toString(),
             style = MaterialTheme.typography.titleMedium
@@ -477,20 +426,10 @@ private fun ComparisonRow(
     }
 }
 
-private fun formatComparisonQuantity(
-    value: Double
-): String {
-
+private fun formatComparisonQuantity(value: Double): String {
     return if (value % 1.0 == 0.0) {
-
         value.toLong().toString()
-
     } else {
-
-        String.format(
-            Locale.US,
-            "%.2f",
-            value
-        )
+        String.format(Locale.US, "%.2f", value)
     }
 }
