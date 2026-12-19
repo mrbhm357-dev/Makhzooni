@@ -16,9 +16,7 @@ import com.makhzooni.app.data.AppDatabase
 import com.makhzooni.app.data.Product
 import com.makhzooni.app.data.StockMovement
 import kotlinx.coroutines.launch
-import java.time.LocalDate
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -26,7 +24,6 @@ fun ProductsScreen(
     onBack: () -> Unit = {},
     initialBarcode: String? = null
 ) {
-
     val context = LocalContext.current
 
     val database = remember {
@@ -49,33 +46,23 @@ fun ProductsScreen(
     var showDialog by remember { mutableStateOf(false) }
     var selectedProduct by remember { mutableStateOf<Product?>(null) }
     var deleteProduct by remember { mutableStateOf<Product?>(null) }
-
     var message by remember { mutableStateOf<String?>(null) }
 
     var isCheckingDelete by remember { mutableStateOf(false) }
     var isSaving by remember { mutableStateOf(false) }
 
-    // استقبال الباركود والبحث عن المنتج
     LaunchedEffect(initialBarcode) {
-
         if (!initialBarcode.isNullOrBlank()) {
-
             search = initialBarcode.trim()
 
             try {
-
-                val existingProduct = dao.getProductByBarcode(
+                selectedProduct = dao.getProductByBarcode(
                     initialBarcode.trim()
                 )
-
-                selectedProduct = existingProduct
                 showDialog = true
-
             } catch (e: Exception) {
-
                 selectedProduct = null
                 showDialog = true
-
                 message = "تعذر البحث عن الباركود: ${e.message}"
             }
         }
@@ -146,20 +133,22 @@ fun ProductsScreen(
             Spacer(modifier = Modifier.height(12.dp))
 
             if (filteredProducts.isEmpty()) {
-
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("لا توجد منتجات")
+                    Text(
+                        if (products.isEmpty()) {
+                            "لا توجد منتجات مسجلة"
+                        } else {
+                            "لا توجد نتائج مطابقة للبحث"
+                        }
+                    )
                 }
-
             } else {
-
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-
                     items(
                         items = filteredProducts,
                         key = { it.id }
@@ -182,9 +171,7 @@ fun ProductsScreen(
         }
     }
 
-    // إضافة أو تعديل منتج
     if (showDialog) {
-
         ProductDialog(
             product = selectedProduct,
             initialBarcode = initialBarcode,
@@ -198,20 +185,15 @@ fun ProductsScreen(
             onSave = { product ->
 
                 if (!isSaving) {
-
                     scope.launch {
-
                         isSaving = true
 
                         try {
-
                             val oldProduct = selectedProduct
 
-                            // التحقق من عدم تكرار الباركود
                             val enteredBarcode = product.barcode?.trim()
 
                             if (!enteredBarcode.isNullOrBlank()) {
-
                                 val duplicateProduct =
                                     dao.getProductByBarcode(enteredBarcode)
 
@@ -219,7 +201,6 @@ fun ProductsScreen(
                                     duplicateProduct != null &&
                                     duplicateProduct.id != product.id
                                 ) {
-
                                     message =
                                         "هذا الباركود مستخدم بالفعل للمنتج: " +
                                         duplicateProduct.name
@@ -229,16 +210,12 @@ fun ProductsScreen(
                             }
 
                             if (oldProduct == null) {
-
                                 dao.insertProduct(product)
-
                                 message = "تمت إضافة المنتج بنجاح."
-
                             } else {
 
                                 val movement =
                                     if (oldProduct.quantity != product.quantity) {
-
                                         val difference = kotlin.math.abs(
                                             product.quantity - oldProduct.quantity
                                         )
@@ -260,7 +237,6 @@ fun ProductsScreen(
                                             reference = "إدارة المنتجات",
                                             createdAt = System.currentTimeMillis()
                                         )
-
                                     } else {
                                         null
                                     }
@@ -271,7 +247,7 @@ fun ProductsScreen(
                                 )
 
                                 message = if (movement != null) {
-                                    "تم تعديل المنتج وتسجيل حركة المخزون بنجاح."
+                                    "تم تعديل المنتج وتسجيل حركة المخزون."
                                 } else {
                                     "تم تعديل المنتج بنجاح."
                                 }
@@ -280,12 +256,9 @@ fun ProductsScreen(
                             showDialog = false
 
                         } catch (e: Exception) {
-
                             message =
                                 "تعذر حفظ المنتج:\n${e.message ?: "خطأ غير معروف"}"
-
                         } finally {
-
                             isSaving = false
                         }
                     }
@@ -294,9 +267,7 @@ fun ProductsScreen(
         )
     }
 
-    // رسائل العمليات
     message?.let { text ->
-
         AlertDialog(
             onDismissRequest = {
                 message = null
@@ -319,9 +290,7 @@ fun ProductsScreen(
         )
     }
 
-    // تأكيد حذف المنتج
     deleteProduct?.let { product ->
-
         AlertDialog(
             onDismissRequest = {
                 if (!isCheckingDelete) {
@@ -335,42 +304,28 @@ fun ProductsScreen(
                 Text("هل تريد حذف ${product.name}؟")
             },
             confirmButton = {
-
                 TextButton(
                     enabled = !isCheckingDelete,
                     onClick = {
-
                         if (!isCheckingDelete) {
-
                             scope.launch {
-
                                 isCheckingDelete = true
 
                                 try {
-
                                     val batchCount =
                                         batchDao.getBatchCountByProduct(product.id)
 
                                     if (batchCount > 0) {
-
                                         message =
-                                            "لا يمكن حذف هذا المنتج لأنه مرتبط بـ $batchCount دفعة مسجلة.\n\n" +
-                                            "يجب التعامل مع الدفعات أولاً حتى لا نفقد بيانات المخزون."
-
+                                            "لا يمكن حذف المنتج لأنه مرتبط بـ $batchCount دفعة مسجلة."
                                     } else {
-
                                         dao.deleteProduct(product)
-
                                         message = "تم حذف المنتج بنجاح."
                                     }
-
                                 } catch (e: Exception) {
-
                                     message =
                                         "تعذر حذف المنتج:\n${e.message ?: "خطأ غير معروف"}"
-
                                 } finally {
-
                                     isCheckingDelete = false
                                     deleteProduct = null
                                 }
@@ -384,7 +339,6 @@ fun ProductsScreen(
                 }
             },
             dismissButton = {
-
                 TextButton(
                     enabled = !isCheckingDelete,
                     onClick = {
@@ -405,7 +359,6 @@ fun ProductCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
-
     val difference = batchQuantity?.let {
         it - product.quantity
     }
@@ -413,7 +366,6 @@ fun ProductCard(
     Card(
         modifier = Modifier.fillMaxWidth()
     ) {
-
         Column(
             modifier = Modifier.padding(14.dp)
         ) {
@@ -432,31 +384,31 @@ fun ProductCard(
                 "التصنيف: ${product.category.ifBlank { "غير محدد" }}"
             )
 
-            Text("الكمية المسجلة: ${product.quantity}")
+            Text("الكمية المسجلة: ${formatProductNumber(product.quantity)}")
 
             if (batchQuantity == null) {
-
                 Text(
                     text = "لم تُسجل دفعات لهذا المنتج",
                     color = MaterialTheme.colorScheme.tertiary
                 )
-
             } else {
+                Text(
+                    "مجموع كميات الدفعات: ${formatProductNumber(batchQuantity)}"
+                )
 
-                Text("مجموع كميات الدفعات: $batchQuantity")
-
-                Text("الفرق بين الدفعات والكمية المسجلة: $difference")
+                Text(
+                    "الفرق بين الدفعات والكمية المسجلة: ${
+                        formatProductNumber(difference ?: 0.0)
+                    }"
+                )
 
                 if (difference != 0.0) {
-
                     Text(
                         text = "تنبيه: الكميات غير متطابقة",
                         color = MaterialTheme.colorScheme.error,
                         fontWeight = FontWeight.Bold
                     )
-
                 } else {
-
                     Text(
                         text = "الكميات متطابقة",
                         color = MaterialTheme.colorScheme.primary
@@ -465,28 +417,16 @@ fun ProductCard(
             }
 
             if (product.quantity <= product.minQuantity) {
-
                 Text(
                     text = "تنبيه: الكمية المسجلة منخفضة",
                     color = MaterialTheme.colorScheme.error
                 )
             }
 
-            product.expiryDate?.let { timestamp ->
-
-                val date = LocalDate.ofInstant(
-                    java.time.Instant.ofEpochMilli(timestamp),
-                    ZoneId.systemDefault()
-                )
-
-                Text("تاريخ الصلاحية القديم للمنتج: $date")
-            }
-
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End
             ) {
-
                 TextButton(onClick = onEdit) {
                     Text("تعديل")
                 }
@@ -509,7 +449,6 @@ fun ProductDialog(
     onDismiss: () -> Unit,
     onSave: (Product) -> Unit
 ) {
-
     var name by remember(product) {
         mutableStateOf(product?.name ?: "")
     }
@@ -532,20 +471,6 @@ fun ProductDialog(
         mutableStateOf(product?.minQuantity?.toString() ?: "")
     }
 
-    var expiryDate by remember(product) {
-
-        mutableStateOf(
-            product?.expiryDate?.let {
-
-                LocalDate.ofInstant(
-                    java.time.Instant.ofEpochMilli(it),
-                    ZoneId.systemDefault()
-                ).toString()
-
-            } ?: ""
-        )
-    }
-
     var error by remember {
         mutableStateOf("")
     }
@@ -564,11 +489,9 @@ fun ProductDialog(
         },
 
         text = {
-
             Column(
-                modifier = Modifier.heightIn(max = 500.dp)
+                modifier = Modifier.heightIn(max = 450.dp)
             ) {
-
                 LazyColumn {
 
                     item {
@@ -624,19 +547,7 @@ fun ProductDialog(
                     }
 
                     item {
-                        ProductInput(
-                            name = "تاريخ الصلاحية القديم (YYYY-MM-DD)",
-                            value = expiryDate,
-                            onValueChange = {
-                                expiryDate = it
-                            }
-                        )
-                    }
-
-                    item {
-
                         if (error.isNotEmpty()) {
-
                             Text(
                                 text = error,
                                 color = MaterialTheme.colorScheme.error,
@@ -649,10 +560,8 @@ fun ProductDialog(
         },
 
         confirmButton = {
-
             TextButton(
                 onClick = {
-
                     val productName = name.trim()
 
                     if (productName.isEmpty()) {
@@ -660,41 +569,26 @@ fun ProductDialog(
                         return@TextButton
                     }
 
-                    val qty = quantity.toDoubleOrNull()
+                    val qty = quantity.trim()
+                        .replace(',', '.')
+                        .toDoubleOrNull()
 
                     if (qty == null || !qty.isFinite() || qty < 0) {
                         error = "يرجى إدخال كمية صحيحة غير سالبة"
                         return@TextButton
                     }
 
-                    val minimum = minQuantity.toDoubleOrNull()
+                    val minimum = minQuantity.trim()
+                        .replace(',', '.')
+                        .toDoubleOrNull()
 
-                    if (minimum == null || !minimum.isFinite() || minimum < 0) {
+                    if (
+                        minimum == null ||
+                        !minimum.isFinite() ||
+                        minimum < 0
+                    ) {
                         error = "يرجى إدخال حد أدنى صحيح غير سالب"
                         return@TextButton
-                    }
-
-                    val expiry = if (expiryDate.isBlank()) {
-
-                        null
-
-                    } else {
-
-                        try {
-
-                            LocalDate.parse(
-                                expiryDate.trim(),
-                                DateTimeFormatter.ISO_LOCAL_DATE
-                            )
-                                .atStartOfDay(ZoneId.systemDefault())
-                                .toInstant()
-                                .toEpochMilli()
-
-                        } catch (e: Exception) {
-
-                            error = "صيغة التاريخ غير صحيحة، استخدم YYYY-MM-DD"
-                            return@TextButton
-                        }
                     }
 
                     onSave(
@@ -704,10 +598,15 @@ fun ProductDialog(
                             barcode = barcode.trim().ifBlank { null },
                             category = category.trim(),
                             quantity = qty,
+
+                            // الاحتفاظ بالحقول القديمة للتوافق مع قاعدة البيانات.
                             purchasePrice = product?.purchasePrice ?: 0.0,
                             salePrice = product?.salePrice ?: 0.0,
                             minQuantity = minimum,
-                            expiryDate = expiry,
+
+                            // الاحتفاظ بالقيمة القديمة دون استخدامها في واجهة الصلاحية.
+                            expiryDate = product?.expiryDate,
+
                             createdAt = product?.createdAt
                                 ?: System.currentTimeMillis()
                         )
@@ -719,7 +618,6 @@ fun ProductDialog(
         },
 
         dismissButton = {
-
             TextButton(onClick = onDismiss) {
                 Text("إلغاء")
             }
@@ -734,7 +632,6 @@ fun ProductInput(
     onValueChange: (String) -> Unit,
     numeric: Boolean = false
 ) {
-
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
@@ -753,4 +650,12 @@ fun ProductInput(
             }
         )
     )
+}
+
+private fun formatProductNumber(value: Double): String {
+    return if (value % 1.0 == 0.0) {
+        value.toLong().toString()
+    } else {
+        String.format(Locale.US, "%.2f", value)
+    }
 }
