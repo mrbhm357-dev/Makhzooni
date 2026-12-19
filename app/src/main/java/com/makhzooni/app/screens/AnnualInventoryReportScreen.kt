@@ -11,8 +11,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.room.withTransaction
 import com.makhzooni.app.data.AppDatabase
 import com.makhzooni.app.data.InventoryCount
+import com.makhzooni.app.data.InventoryCountItem
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
@@ -28,6 +31,7 @@ fun AnnualInventoryReportScreen(
     }
 
     val inventoryDao = database.inventoryCountDao()
+    val productDao = database.productDao()
 
     val inventories by inventoryDao
         .getAllInventoryCounts()
@@ -248,17 +252,42 @@ fun AnnualInventoryReportScreen(
 
                         scope.launch {
                             try {
-                                val newInventory = InventoryCount(
-                                    name = inventoryName.trim(),
-                                    year = year,
-                                    notes = inventoryNotes.trim()
-                                )
+                                val newId = database.withTransaction {
 
-                                val newId = inventoryDao
-                                    .insertInventoryCount(newInventory)
+                                    val newInventory = InventoryCount(
+                                        name = inventoryName.trim(),
+                                        year = year,
+                                        notes = inventoryNotes.trim()
+                                    )
+
+                                    val insertedId = inventoryDao
+                                        .insertInventoryCount(newInventory)
+
+                                    val products = productDao
+                                        .getAllProducts()
+                                        .first()
+
+                                    val snapshotItems = products.map { product ->
+                                        InventoryCountItem(
+                                            inventoryCountId = insertedId.toInt(),
+                                            productId = product.id,
+                                            productName = product.name,
+                                            systemQuantity = product.quantity,
+                                            actualQuantity = product.quantity,
+                                            isCounted = false,
+                                            notes = ""
+                                        )
+                                    }
+
+                                    if (snapshotItems.isNotEmpty()) {
+                                        inventoryDao.insertItems(snapshotItems)
+                                    }
+
+                                    insertedId.toInt()
+                                }
 
                                 showCreateDialog = false
-                                onOpenReport(newId.toInt())
+                                onOpenReport(newId)
 
                             } catch (e: Exception) {
                                 errorMessage =
