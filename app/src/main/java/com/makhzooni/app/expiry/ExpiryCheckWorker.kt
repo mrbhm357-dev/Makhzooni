@@ -15,49 +15,73 @@ class ExpiryCheckWorker(
 
         return try {
 
-            val database =
-                AppDatabase.getDatabase(applicationContext)
+            val database = AppDatabase.getDatabase(
+                applicationContext
+            )
 
+            // جلب الدفعات والمنتجات مرة واحدة.
             val batches = database.stockBatchDao()
                 .getAllBatches()
                 .first()
 
-            val preferences =
-                applicationContext.getSharedPreferences(
+            val products = database.productDao()
+                .getAllProducts()
+                .first()
+
+            val productMap = products.associateBy {
+                it.id
+            }
+
+            val preferences = applicationContext
+                .getSharedPreferences(
                     "makhzooni_expiry_notifications",
                     Context.MODE_PRIVATE
                 )
 
             for (batch in batches) {
 
+                // تجاهل الدفعات التي لا تحتوي على تاريخ صلاحية.
                 val expiryDate = batch.expiryDate ?: continue
 
+                // تجاهل الدفعات التي نفدت كميتها.
                 if (batch.quantity <= 0.0) continue
 
-                val product = database.productDao()
-                    .getProductById(batch.productId)
+                // البحث عن المنتج المرتبط بالدفعة.
+                val product = productMap[batch.productId]
                     ?: continue
 
-                val expired =
-                    ExpiryManager.isExpired(expiryDate)
+                val expired = ExpiryManager.isExpired(
+                    expiryDate
+                )
 
-                val nearExpiry =
-                    ExpiryManager.needsWarning(expiryDate)
+                val nearExpiry = ExpiryManager.needsWarning(
+                    expiryDate
+                )
 
+                // لا حاجة لإرسال تنبيه إذا كانت الصلاحية بعيدة.
                 if (!expired && !nearExpiry) continue
 
-                val notificationType =
-                    if (expired) "expired" else "near"
+                val notificationType = if (expired) {
+                    "expired"
+                } else {
+                    "near"
+                }
 
+                // مفتاح مستقل لكل دفعة ونوع تنبيه.
                 val notificationKey =
                     "batch_${batch.id}_${expiryDate}_$notificationType"
 
-                // منع تكرار الإشعار للدفعة نفسها.
-                if (preferences.getBoolean(notificationKey, false)) {
+                // منع تكرار التنبيه نفسه.
+                if (
+                    preferences.getBoolean(
+                        notificationKey,
+                        false
+                    )
+                ) {
                     continue
                 }
 
-                val sent =
+                val notificationSent =
                     ExpiryNotificationHelper.showExpiryNotification(
                         context = applicationContext,
                         batchId = batch.id,
@@ -67,8 +91,9 @@ class ExpiryCheckWorker(
                         isExpired = expired
                     )
 
-                // تسجيل الإشعار بعد نجاح إرساله فقط.
-                if (sent) {
+                // حفظ حالة التنبيه عند نجاح إرساله.
+                if (notificationSent) {
+
                     preferences.edit()
                         .putBoolean(notificationKey, true)
                         .apply()
@@ -77,7 +102,7 @@ class ExpiryCheckWorker(
 
             Result.success()
 
-        } catch (e: Exception) {
+        } catch (exception: Exception) {
 
             Result.retry()
         }
