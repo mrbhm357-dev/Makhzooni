@@ -11,19 +11,19 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.room.withTransaction
+
 import com.makhzooni.app.data.AppDatabase
 import com.makhzooni.app.data.InventoryCount
 import com.makhzooni.app.data.InventoryCountItem
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import java.util.Calendar
+
+import kotlinx.coroutines.flow.Flow
 
 @Composable
 fun AnnualInventoryReportScreen(
     onBack: () -> Unit = {},
     onOpenReport: (Int) -> Unit = {}
 ) {
+
     val context = LocalContext.current
 
     val database = remember {
@@ -31,39 +31,27 @@ fun AnnualInventoryReportScreen(
     }
 
     val inventoryDao = database.inventoryCountDao()
-    val productDao = database.productDao()
 
     val inventories by inventoryDao
         .getAllInventoryCounts()
         .collectAsState(initial = emptyList())
 
-    val scope = rememberCoroutineScope()
-
-    val currentYear = Calendar.getInstance()
-        .get(Calendar.YEAR)
-
-    var showCreateDialog by remember {
-        mutableStateOf(false)
-    }
-
-    var inventoryName by remember {
-        mutableStateOf("الجرد السنوي $currentYear")
-    }
-
-    var inventoryYear by remember {
-        mutableStateOf(currentYear.toString())
-    }
-
-    var inventoryNotes by remember {
+    var searchQuery by remember {
         mutableStateOf("")
     }
 
-    var errorMessage by remember {
-        mutableStateOf("")
-    }
-
-    var saving by remember {
-        mutableStateOf(false)
+    val filteredInventories = remember(
+        inventories,
+        searchQuery
+    ) {
+        inventories.filter {
+            searchQuery.isBlank() ||
+                it.name.contains(
+                    searchQuery.trim(),
+                    ignoreCase = true
+                ) ||
+                it.year.toString().contains(searchQuery.trim())
+        }
     }
 
     Column(
@@ -71,246 +59,339 @@ fun AnnualInventoryReportScreen(
             .fillMaxSize()
             .padding(16.dp)
     ) {
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            TextButton(onClick = onBack) {
+
+            TextButton(
+                onClick = onBack
+            ) {
                 Text("رجوع")
             }
 
-            Spacer(modifier = Modifier.weight(1f))
+            Spacer(
+                modifier = Modifier.weight(1f)
+            )
 
             Text(
-                text = "الجرد السنوي",
-                fontSize = 23.sp,
+                text = "تقارير الجرد السنوي",
+                fontSize = 21.sp,
                 fontWeight = FontWeight.Bold
             )
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(
+            modifier = Modifier.height(16.dp)
+        )
 
-        Button(
-            onClick = {
-                inventoryName = "الجرد السنوي $currentYear"
-                inventoryYear = currentYear.toString()
-                inventoryNotes = ""
-                errorMessage = ""
-                showCreateDialog = true
-            },
+        Card(
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("+ إنشاء جرد سنوي جديد")
+
+            Column(
+                modifier = Modifier.padding(16.dp)
+            ) {
+
+                Text(
+                    "ملخص سجلات الجرد",
+                    fontWeight = FontWeight.Bold
+                )
+
+                Spacer(
+                    modifier = Modifier.height(8.dp)
+                )
+
+                Text(
+                    "إجمالي عمليات الجرد: ${inventories.size}"
+                )
+
+                Text(
+                    "عدد السنوات المسجلة: ${
+                        inventories.map { it.year }.distinct().size
+                    }"
+                )
+            }
         }
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(
+            modifier = Modifier.height(14.dp)
+        )
+
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = {
+                searchQuery = it
+            },
+            modifier = Modifier.fillMaxWidth(),
+            label = {
+                Text("البحث باسم الجرد أو السنة")
+            },
+            singleLine = true
+        )
+
+        Spacer(
+            modifier = Modifier.height(16.dp)
+        )
 
         Text(
-            text = "سجلات الجرد السابقة",
-            fontSize = 19.sp,
+            text = "تفاصيل التقارير",
+            fontSize = 18.sp,
             fontWeight = FontWeight.Bold
         )
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(
+            modifier = Modifier.height(10.dp)
+        )
 
-        if (inventories.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("لا توجد سجلات جرد حتى الآن")
+        when {
+
+            inventories.isEmpty() -> {
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+
+                    Text("لا توجد تقارير جرد حتى الآن")
+                }
             }
-        } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                items(
-                    items = inventories,
-                    key = { it.id }
-                ) { inventory ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp)
-                        ) {
-                            Text(
-                                text = inventory.name,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold
-                            )
 
-                            Text("السنة: ${inventory.year}")
+            filteredInventories.isEmpty() -> {
 
-                            if (inventory.notes.isNotBlank()) {
-                                Text("ملاحظات: ${inventory.notes}")
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+
+                    Text("لا توجد نتائج مطابقة")
+                }
+            }
+
+            else -> {
+
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+
+                    items(
+                        items = filteredInventories,
+                        key = { it.id }
+                    ) { inventory ->
+
+                        AnnualInventoryReportCard(
+                            inventory = inventory,
+                            inventoryItems = inventoryDao
+                                .getItemsByInventoryCount(inventory.id),
+                            onOpen = {
+                                onOpenReport(inventory.id)
                             }
-
-                            Spacer(
-                                modifier = Modifier.height(10.dp)
-                            )
-
-                            Button(
-                                onClick = {
-                                    onOpenReport(inventory.id)
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("فتح تقرير الجرد")
-                            }
-                        }
+                        )
                     }
                 }
             }
         }
     }
+}
 
-    if (showCreateDialog) {
-        AlertDialog(
-            onDismissRequest = {
-                if (!saving) {
-                    showCreateDialog = false
-                }
-            },
-            title = {
-                Text("إنشاء سجل جرد سنوي")
-            },
-            text = {
-                Column {
-                    OutlinedTextField(
-                        value = inventoryName,
-                        onValueChange = {
-                            inventoryName = it
-                        },
-                        label = {
-                            Text("اسم الجرد")
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
+@Composable
+private fun AnnualInventoryReportCard(
+    inventory: InventoryCount,
+    inventoryItems: Flow<List<InventoryCountItem>>,
+    onOpen: () -> Unit
+) {
 
-                    Spacer(modifier = Modifier.height(10.dp))
+    val items by inventoryItems.collectAsState(
+        initial = emptyList()
+    )
 
-                    OutlinedTextField(
-                        value = inventoryYear,
-                        onValueChange = {
-                            inventoryYear = it
-                                .filter(Char::isDigit)
-                                .take(4)
-                        },
-                        label = {
-                            Text("سنة الجرد")
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
+    val totalProducts = items.size
 
-                    Spacer(modifier = Modifier.height(10.dp))
+    val countedProducts = items.count {
+        it.isCounted
+    }
 
-                    OutlinedTextField(
-                        value = inventoryNotes,
-                        onValueChange = {
-                            inventoryNotes = it
-                        },
-                        label = {
-                            Text("ملاحظات")
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    )
+    val remainingProducts =
+        totalProducts - countedProducts
 
-                    if (errorMessage.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(8.dp))
+    val deficit = items
+        .filter { it.isCounted && it.difference < 0 }
+        .sumOf { -it.difference }
 
-                        Text(
-                            text = errorMessage,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = !saving,
-                    onClick = {
-                        val year = inventoryYear.toIntOrNull()
+    val surplus = items
+        .filter { it.isCounted && it.difference > 0 }
+        .sumOf { it.difference }
 
-                        if (inventoryName.isBlank()) {
-                            errorMessage = "يرجى إدخال اسم الجرد"
-                            return@TextButton
-                        }
+    val matchingProducts = items.count {
+        it.isCounted && it.difference == 0.0
+    }
 
-                        if (year == null || year < 2000 || year > 3000) {
-                            errorMessage = "يرجى إدخال سنة صحيحة"
-                            return@TextButton
-                        }
+    val completion = if (totalProducts > 0) {
+        countedProducts.toFloat() / totalProducts.toFloat()
+    } else {
+        0f
+    }
 
-                        saving = true
-                        errorMessage = ""
+    Card(
+        modifier = Modifier.fillMaxWidth()
+    ) {
 
-                        scope.launch {
-                            try {
-                                val newId = database.withTransaction {
+        Column(
+            modifier = Modifier.padding(16.dp)
+        ) {
 
-                                    val newInventory = InventoryCount(
-                                        name = inventoryName.trim(),
-                                        year = year,
-                                        notes = inventoryNotes.trim()
-                                    )
+            Text(
+                text = inventory.name,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold
+            )
 
-                                    val insertedId = inventoryDao
-                                        .insertInventoryCount(newInventory)
+            Spacer(
+                modifier = Modifier.height(5.dp)
+            )
 
-                                    val products = productDao
-                                        .getAllProducts()
-                                        .first()
+            Text("سنة الجرد: ${inventory.year}")
 
-                                    val snapshotItems = products.map { product ->
-                                        InventoryCountItem(
-                                            inventoryCountId = insertedId.toInt(),
-                                            productId = product.id,
-                                            productName = product.name,
-                                            systemQuantity = product.quantity,
-                                            actualQuantity = product.quantity,
-                                            isCounted = false,
-                                            notes = ""
-                                        )
-                                    }
+            Spacer(
+                modifier = Modifier.height(12.dp)
+            )
 
-                                    if (snapshotItems.isNotEmpty()) {
-                                        inventoryDao.insertItems(snapshotItems)
-                                    }
+            HorizontalDivider()
 
-                                    insertedId.toInt()
-                                }
+            Spacer(
+                modifier = Modifier.height(10.dp)
+            )
 
-                                showCreateDialog = false
-                                onOpenReport(newId)
+            Text("إجمالي المنتجات: $totalProducts")
 
-                            } catch (e: Exception) {
-                                errorMessage =
-                                    "تعذر إنشاء سجل الجرد: ${e.message}"
-                            } finally {
-                                saving = false
-                            }
-                        }
-                    }
-                ) {
-                    Text(if (saving) "جارٍ الحفظ..." else "إنشاء")
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    enabled = !saving,
-                    onClick = {
-                        showCreateDialog = false
-                    }
-                ) {
-                    Text("إلغاء")
-                }
+            Text(
+                text = "المنتجات التي تم جردها: $countedProducts",
+                color = MaterialTheme.colorScheme.primary
+            )
+
+            Text(
+                text = "المنتجات المتبقية: $remainingProducts",
+                color = MaterialTheme.colorScheme.error
+            )
+
+            Spacer(
+                modifier = Modifier.height(12.dp)
+            )
+
+            Text(
+                text = "نسبة اكتمال الجرد: ${
+                    String.format("%.1f", completion * 100)
+                }%"
+            )
+
+            Spacer(
+                modifier = Modifier.height(6.dp)
+            )
+
+            LinearProgressIndicator(
+                progress = { completion },
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(
+                modifier = Modifier.height(12.dp)
+            )
+
+            HorizontalDivider()
+
+            Spacer(
+                modifier = Modifier.height(10.dp)
+            )
+
+            Text(
+                text = "نتائج الجرد",
+                fontWeight = FontWeight.Bold
+            )
+
+            Spacer(
+                modifier = Modifier.height(8.dp)
+            )
+
+            ReportResultRow(
+                title = "المنتجات المطابقة",
+                value = matchingProducts.toString()
+            )
+
+            ReportResultRow(
+                title = "إجمالي العجز",
+                value = formatReportNumber(deficit)
+            )
+
+            ReportResultRow(
+                title = "إجمالي الزيادة",
+                value = formatReportNumber(surplus)
+            )
+
+            if (inventory.notes.isNotBlank()) {
+
+                Spacer(
+                    modifier = Modifier.height(8.dp)
+                )
+
+                Text(
+                    text = "ملاحظات: ${inventory.notes}",
+                    style = MaterialTheme.typography.bodySmall
+                )
             }
+
+            Spacer(
+                modifier = Modifier.height(12.dp)
+            )
+
+            Button(
+                onClick = onOpen,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+
+                Text("فتح التقرير التفصيلي")
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReportResultRow(
+    title: String,
+    value: String
+) {
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+
+        Text(title)
+
+        Text(
+            text = value,
+            fontWeight = FontWeight.Bold
         )
+    }
+}
+
+private fun formatReportNumber(
+    value: Double
+): String {
+
+    return if (value % 1.0 == 0.0) {
+
+        value.toLong().toString()
+
+    } else {
+
+        String.format("%.2f", value)
     }
 }
