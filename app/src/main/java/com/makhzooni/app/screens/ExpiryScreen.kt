@@ -8,13 +8,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.platform.LocalContext
+import androidx.room.withTransaction
 import com.makhzooni.app.data.AppDatabase
-import com.makhzooni.app.data.StockBatch
 import com.makhzooni.app.data.Product
+import com.makhzooni.app.data.StockBatch
 import com.makhzooni.app.expiry.ExpiryManager
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -88,33 +89,29 @@ fun ExpiryScreen() {
 
             val matchesSearch =
                 searchQuery.isBlank() ||
-                productName.contains(
-                    searchQuery.trim(),
-                    ignoreCase = true
-                )
+                    productName.contains(
+                        searchQuery.trim(),
+                        ignoreCase = true
+                    )
 
             val matchesFilter = when (selectedFilter) {
 
-                "منتهية" -> {
+                "منتهية" ->
                     batch.expiryDate != null &&
                         ExpiryManager.isExpired(batch.expiryDate)
-                }
 
-                "قريبة" -> {
+                "قريبة" ->
                     batch.expiryDate != null &&
                         ExpiryManager.needsWarning(batch.expiryDate) &&
                         !ExpiryManager.isExpired(batch.expiryDate)
-                }
 
-                "صالحة" -> {
+                "صالحة" ->
                     batch.expiryDate != null &&
                         !ExpiryManager.isExpired(batch.expiryDate) &&
                         !ExpiryManager.needsWarning(batch.expiryDate)
-                }
 
-                "بدون تاريخ" -> {
+                "بدون تاريخ" ->
                     batch.expiryDate == null
-                }
 
                 else -> true
             }
@@ -204,12 +201,14 @@ fun ExpiryScreen() {
             Card(
                 modifier = Modifier.fillMaxWidth()
             ) {
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
+
                     Text("دفعات صالحة")
 
                     Text(
@@ -369,12 +368,86 @@ fun ExpiryScreen() {
 
                     try {
 
-                        if (selectedBatch == null) {
-                            batchDao.insert(newBatch)
-                            message = "تمت إضافة الدفعة بنجاح"
+                        database.withTransaction {
+
+                            val oldBatch = selectedBatch
+
+                            val newProduct = productDao
+                                .getProductById(newBatch.productId)
+                                ?: throw IllegalArgumentException(
+                                    "المنتج المحدد غير موجود"
+                                )
+
+                            if (oldBatch == null) {
+
+                                batchDao.insert(newBatch)
+
+                                productDao.updateProduct(
+                                    newProduct.copy(
+                                        quantity =
+                                            newProduct.quantity +
+                                                newBatch.quantity
+                                    )
+                                )
+
+                            } else {
+
+                                val oldProduct = productDao
+                                    .getProductById(oldBatch.productId)
+                                    ?: throw IllegalArgumentException(
+                                        "المنتج السابق غير موجود"
+                                    )
+
+                                if (oldBatch.productId == newBatch.productId) {
+
+                                    val updatedQuantity =
+                                        newProduct.quantity -
+                                            oldBatch.quantity +
+                                            newBatch.quantity
+
+                                    require(updatedQuantity >= 0.0) {
+                                        "الكمية الناتجة غير صحيحة"
+                                    }
+
+                                    productDao.updateProduct(
+                                        newProduct.copy(
+                                            quantity = updatedQuantity
+                                        )
+                                    )
+
+                                } else {
+
+                                    val oldQuantity =
+                                        oldProduct.quantity -
+                                            oldBatch.quantity
+
+                                    require(oldQuantity >= 0.0) {
+                                        "لا يمكن نقل الدفعة بسبب عدم تطابق كمية المنتج السابق"
+                                    }
+
+                                    productDao.updateProduct(
+                                        oldProduct.copy(
+                                            quantity = oldQuantity
+                                        )
+                                    )
+
+                                    productDao.updateProduct(
+                                        newProduct.copy(
+                                            quantity =
+                                                newProduct.quantity +
+                                                    newBatch.quantity
+                                        )
+                                    )
+                                }
+
+                                batchDao.update(newBatch)
+                            }
+                        }
+
+                        message = if (selectedBatch == null) {
+                            "تمت إضافة الدفعة وتحديث المخزون بنجاح"
                         } else {
-                            batchDao.update(newBatch)
-                            message = "تم تعديل الدفعة بنجاح"
+                            "تم تعديل الدفعة وتحديث المخزون بنجاح"
                         }
 
                         showDialog = false
@@ -409,7 +482,10 @@ fun ExpiryScreen() {
             },
 
             text = {
-                Text("هل تريد حذف هذه الدفعة نهائياً؟")
+                Text(
+                    "هل تريد حذف هذه الدفعة نهائياً؟ " +
+                        "سيتم خصم كميتها من مخزون المنتج."
+                )
             },
 
             confirmButton = {
@@ -424,9 +500,33 @@ fun ExpiryScreen() {
 
                             try {
 
-                                batchDao.delete(batch)
+                                database.withTransaction {
 
-                                message = "تم حذف الدفعة بنجاح"
+                                    val product = productDao
+                                        .getProductById(batch.productId)
+
+                                    if (product != null) {
+
+                                        val newQuantity =
+                                            product.quantity -
+                                                batch.quantity
+
+                                        require(newQuantity >= 0.0) {
+                                            "تعذر الحذف بسبب عدم تطابق كمية المنتج"
+                                        }
+
+                                        productDao.updateProduct(
+                                            product.copy(
+                                                quantity = newQuantity
+                                            )
+                                        )
+                                    }
+
+                                    batchDao.delete(batch)
+                                }
+
+                                message =
+                                    "تم حذف الدفعة وتحديث المخزون بنجاح"
 
                                 batchToDelete = null
 
@@ -810,7 +910,9 @@ fun BatchDialog(
 
                         } catch (e: Exception) {
 
-                            error = "صيغة التاريخ غير صحيحة، استخدم YYYY-MM-DD"
+                            error =
+                                "صيغة التاريخ غير صحيحة، استخدم YYYY-MM-DD"
+
                             return@TextButton
                         }
                     }
