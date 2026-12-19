@@ -1,6 +1,7 @@
 package com.makhzooni.app
 
 import android.os.Bundle
+import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -11,9 +12,10 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+
 import com.makhzooni.app.expiry.ExpiryWorkScheduler
-import com.makhzooni.app.screens.*
 import com.makhzooni.app.security.ActivationGate
+import com.makhzooni.app.screens.*
 
 class MainActivity : ComponentActivity() {
 
@@ -48,7 +50,7 @@ fun MakhzooniApp() {
     val preferences = remember {
         context.getSharedPreferences(
             "makhzooni_appearance",
-            android.content.Context.MODE_PRIVATE
+            Context.MODE_PRIVATE
         )
     }
 
@@ -99,24 +101,33 @@ fun MakhzooniApp() {
                 enabled = currentScreen != "home"
             ) {
                 currentScreen = when (currentScreen) {
+
                     "inventory_details" -> "inventory"
+
                     "barcode_scanner" -> "products"
-                    "annual_report_details" -> "annual_inventory_report"
+
+                    "annual_report_details" ->
+                        "annual_inventory_report"
+
                     else -> "home"
                 }
             }
 
             when (currentScreen) {
 
+                // الصفحة الرئيسية
                 "home" -> {
+
                     HomeScreen(
-                        onNavigate = {
-                            currentScreen = it
+                        onNavigate = { destination ->
+                            currentScreen = destination
                         }
                     )
                 }
 
+                // إدارة المنتجات
                 "products" -> {
+
                     ProductsScreen(
                         onBack = {
                             currentScreen = "home"
@@ -124,13 +135,19 @@ fun MakhzooniApp() {
                         initialBarcode = initialBarcode
                     )
 
-                    initialBarcode = null
+                    LaunchedEffect(Unit) {
+                        initialBarcode = null
+                    }
                 }
 
+                // قارئ الباركود
                 "barcode_scanner" -> {
+
                     BarcodeScannerScreen(
                         onBarcodeDetected = { barcode ->
+
                             initialBarcode = barcode
+
                             currentScreen = "products"
                         },
                         onBack = {
@@ -139,16 +156,22 @@ fun MakhzooniApp() {
                     )
                 }
 
+                // الجرد السنوي
                 "inventory" -> {
+
                     InventoryScreen(
                         onOpenInventory = { id ->
+
                             selectedInventoryId = id
+
                             currentScreen = "inventory_details"
                         }
                     )
                 }
 
+                // تفاصيل الجرد
                 "inventory_details" -> {
+
                     InventoryDetailsScreen(
                         inventoryCountId = selectedInventoryId,
                         onBack = {
@@ -157,31 +180,43 @@ fun MakhzooniApp() {
                     )
                 }
 
+                // مقارنة الجرد
                 "inventory_comparison" -> {
+
                     InventoryComparisonScreen()
                 }
 
+                // حركة المخزون
                 "stock_movements" -> {
+
                     StockMovementScreen()
                 }
 
+                // تواريخ الصلاحية
                 "expiry" -> {
+
                     ExpiryScreen()
                 }
 
+                // تقارير الجرد السنوي
                 "annual_inventory_report" -> {
+
                     AnnualInventoryReportScreen(
                         onBack = {
                             currentScreen = "home"
                         },
                         onOpenReport = { id ->
+
                             selectedInventoryId = id
+
                             currentScreen = "annual_report_details"
                         }
                     )
                 }
 
+                // تفاصيل تقرير الجرد
                 "annual_report_details" -> {
+
                     InventoryDetailsScreen(
                         inventoryCountId = selectedInventoryId,
                         onBack = {
@@ -190,11 +225,15 @@ fun MakhzooniApp() {
                     )
                 }
 
+                // النسخ الاحتياطي
                 "backup" -> {
+
                     BackupScreen()
                 }
 
+                // إعدادات المنشأة
                 "business_settings" -> {
+
                     BusinessSettingsScreen(
                         onBack = {
                             currentScreen = "home"
@@ -202,38 +241,49 @@ fun MakhzooniApp() {
                     )
                 }
 
+                // إعدادات المظهر
                 "appearance" -> {
+
                     AppearanceSettingsScreen(
                         mode = appearanceMode,
                         selectedColor = selectedColor,
+
                         onModeChange = { mode ->
+
                             appearanceMode = mode
 
                             preferences.edit()
                                 .putString("mode", mode)
                                 .apply()
                         },
+
                         onColorChange = { color ->
+
                             selectedColor = color
 
                             preferences.edit()
                                 .putString("color", color)
                                 .apply()
                         },
+
                         onBack = {
                             currentScreen = "home"
                         }
                     )
                 }
 
+                // التقارير
                 "reports" -> {
+
                     ReportsScreen()
                 }
 
+                // الشاشة الافتراضية
                 else -> {
+
                     HomeScreen(
-                        onNavigate = {
-                            currentScreen = it
+                        onNavigate = { destination ->
+                            currentScreen = destination
                         }
                     )
                 }
