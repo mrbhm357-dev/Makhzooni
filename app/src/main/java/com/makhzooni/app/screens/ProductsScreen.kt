@@ -203,7 +203,7 @@ fun ProductsScreen(
                                 ) {
                                     message =
                                         "هذا الباركود مستخدم بالفعل للمنتج: " +
-                                        duplicateProduct.name
+                                            duplicateProduct.name
 
                                     return@launch
                                 }
@@ -384,7 +384,9 @@ fun ProductCard(
                 "التصنيف: ${product.category.ifBlank { "غير محدد" }}"
             )
 
-            Text("الكمية المسجلة: ${formatProductNumber(product.quantity)}")
+            Text(
+                "الكمية المسجلة: ${formatProductNumber(product.quantity)}"
+            )
 
             if (batchQuantity == null) {
                 Text(
@@ -602,9 +604,10 @@ fun ProductDialog(
                             // الاحتفاظ بالحقول القديمة للتوافق مع قاعدة البيانات.
                             purchasePrice = product?.purchasePrice ?: 0.0,
                             salePrice = product?.salePrice ?: 0.0,
+
                             minQuantity = minimum,
 
-                            // الاحتفاظ بالقيمة القديمة دون استخدامها في واجهة الصلاحية.
+                            // الاحتفاظ بتاريخ الصلاحية القديم.
                             expiryDate = product?.expiryDate,
 
                             createdAt = product?.createdAt
