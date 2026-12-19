@@ -28,6 +28,8 @@ import com.makhzooni.app.data.AppDatabase
 import com.makhzooni.app.expiry.ExpiryNotificationHelper
 import com.makhzooni.app.expiry.ExpiryWorkScheduler
 
+import com.makhzooni.app.security.ActivationGate
+
 import com.makhzooni.app.screens.HomeScreen
 import com.makhzooni.app.screens.ProductsScreen
 import com.makhzooni.app.screens.InventoryScreen
@@ -47,7 +49,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         setContent {
-            MakhzooniApp()
+            ActivationGate {
+                MakhzooniApp()
+            }
         }
     }
 }
@@ -57,7 +61,6 @@ fun MakhzooniApp() {
 
     val context = LocalContext.current
 
-    // طلب إذن الإشعارات
     val notificationPermissionLauncher =
         rememberLauncherForActivityResult(
             contract = ActivityResultContracts.RequestPermission()
@@ -67,7 +70,6 @@ fun MakhzooniApp() {
             }
         }
 
-    // تجهيز نظام التنبيهات عند تشغيل التطبيق
     LaunchedEffect(Unit) {
 
         ExpiryNotificationHelper.createNotificationChannel(context)
